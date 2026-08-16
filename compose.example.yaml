@@ -1,0 +1,21 @@
+# Example deployment of the controller itself on the NAS.
+#
+# Mount each managed Compose project at the same absolute path inside the
+# controller so the host paths in Compose labels are valid as-is. If paths
+# are mapped differently, configure PATH_MAPPINGS instead of guessing.
+services:
+  github-webhook-docker-deploy:
+    image: ghcr.io/example-org/github-webhook-docker-deploy:1.0.0
+    restart: unless-stopped
+    environment:
+      HTTP_ADDR: ":8080"
+      GITHUB_WEBHOOK_SECRETS: ${GITHUB_WEBHOOK_SECRETS:?GITHUB_WEBHOOK_SECRETS is required}
+      ALLOWED_GITHUB_OWNERS: example-org
+      ALLOWED_PROJECT_ROOT: /opt
+      DEPLOY_TIMEOUT: 10m
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/my-service:/opt/my-service
+      - /opt/another-service:/opt/another-service
+    ports:
+      - "127.0.0.1:8080:8080"

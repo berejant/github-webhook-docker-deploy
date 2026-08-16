@@ -1,0 +1,4 @@
+/github-webhook-docker-deploy
+/dist/
+*.test
+.env
