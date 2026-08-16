@@ -541,3 +541,58 @@ func TestListContainersErrorLogged(t *testing.T) {
 	require.Empty(t, runner.Calls, "no deployment expected")
 	require.NotNil(t, findLog(*entries, "ERROR", "failed to list Docker containers"), "missing list error log")
 }
+
+func TestPreflightSucceeds(t *testing.T) {
+	captureLogs(t)
+	docker := &mockDocker{}
+	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
+	docker.On("Ping", mock.Anything).Return(nil)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{}, nil)
+	runner.On("Run", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Once()
+
+	require.NoError(t, d.Preflight(context.Background()))
+
+	docker.AssertExpectations(t)
+	runner.AssertExpectations(t)
+	_, _, args := runner.runCall(0)
+	assert.Equal(t, []string{"compose", "version"}, args, "unexpected preflight command")
+}
+
+func TestPreflightFailsWhenDockerUnreachable(t *testing.T) {
+	captureLogs(t)
+	docker := &mockDocker{}
+	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
+	docker.On("Ping", mock.Anything).Return(errors.New("socket unavailable"))
+
+	err := d.Preflight(context.Background())
+
+	require.ErrorContains(t, err, "ping Docker Engine API")
+	require.Empty(t, runner.Calls, "no docker CLI call expected after a failed ping")
+}
+
+func TestPreflightFailsWhenContainerListingDenied(t *testing.T) {
+	captureLogs(t)
+	docker := &mockDocker{}
+	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
+	docker.On("Ping", mock.Anything).Return(nil)
+	docker.On("ListContainers", mock.Anything).Return(nil, errors.New("permission denied"))
+
+	err := d.Preflight(context.Background())
+
+	require.ErrorContains(t, err, "list Docker containers")
+	require.Empty(t, runner.Calls, "no docker CLI call expected after a failed listing")
+}
+
+func TestPreflightFailsWhenComposeCLIMissing(t *testing.T) {
+	captureLogs(t)
+	docker := &mockDocker{}
+	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
+	docker.On("Ping", mock.Anything).Return(nil)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{}, nil)
+	runner.On("Run", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(errors.New("executable file not found")).Once()
+
+	err := d.Preflight(context.Background())
+
+	require.ErrorContains(t, err, "run docker compose")
+}

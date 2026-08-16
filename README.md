@@ -68,6 +68,11 @@ and every managed project directory (at its host path, or configure
 `PATH_MAPPINGS`), put the endpoint behind HTTPS, and point each
 repository's webhook (package events) at `/webhook`.
 
+On startup the controller verifies Docker access before it starts serving:
+it pings the Engine API, lists containers, and runs `docker compose version`.
+If any check fails it logs the error and exits with status 1 instead of
+accepting webhooks it could never deploy.
+
 Health endpoints: `GET /healthz`, `GET /readyz` (checks Docker socket and
 project root), `GET /version`.
 

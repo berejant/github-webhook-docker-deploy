@@ -73,6 +73,32 @@ func New(cfg config.Config, docker dockerx.Client, runner CommandRunner) *Deploy
 	return &Deployer{cfg: cfg, docker: docker, runner: runner}
 }
 
+// Preflight verifies at startup that the controller can actually reach Docker,
+// so a misconfigured socket mount or missing CLI fails immediately instead of
+// silently swallowing the first webhook delivery. It only reads state: no
+// image is pulled and no service is touched.
+func (d *Deployer) Preflight(ctx context.Context) error {
+	if err := d.docker.Ping(ctx); err != nil {
+		return fmt.Errorf("ping Docker Engine API: %w", err)
+	}
+
+	containers, err := d.docker.ListContainers(ctx)
+	if err != nil {
+		return fmt.Errorf("list Docker containers: %w", err)
+	}
+
+	// Deployments shell out to the docker CLI, which is a separate dependency
+	// from the Engine API client; verify the compose plugin is present too.
+	if err := d.runner.Run(ctx, "", os.Environ(), []string{"compose", "version"}); err != nil {
+		return fmt.Errorf("run docker compose: %w", err)
+	}
+
+	slog.Info("Docker access verified",
+		"container_count", len(containers),
+	)
+	return nil
+}
+
 var composeUnavailableHints = map[string]string{
 	"compose_labels_missing":            "container must be created by Docker Compose or expose supported Compose metadata",
 	"compose_config_path_missing":       "Compose labels do not contain a config file path",

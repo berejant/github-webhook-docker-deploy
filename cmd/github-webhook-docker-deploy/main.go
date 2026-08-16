@@ -25,6 +25,9 @@ import (
 // version is set at build time via -ldflags "-X main.version=...".
 var version = "dev"
 
+// preflightTimeout bounds the startup Docker access check.
+const preflightTimeout = 15 * time.Second
+
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		Level: slog.LevelDebug,
@@ -48,6 +51,17 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	preflightCtx, cancelPreflight := context.WithTimeout(ctx, preflightTimeout)
+	err = d.Preflight(preflightCtx)
+	cancelPreflight()
+	if err != nil {
+		slog.Error("Docker is not accessible",
+			"error", err,
+			"hint", "mount /var/run/docker.sock into the controller and ensure its user may access it",
+		)
+		os.Exit(1)
+	}
 
 	workerDone := make(chan struct{})
 	go func() {
