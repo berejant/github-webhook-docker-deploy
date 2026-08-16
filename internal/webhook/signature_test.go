@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func sign(body []byte, secret string) string {
@@ -17,50 +19,36 @@ func TestVerifySignature(t *testing.T) {
 	body := []byte(`{"zen":"test"}`)
 
 	t.Run("valid under first secret", func(t *testing.T) {
-		if !VerifySignature(body, sign(body, "s1"), []string{"s1", "s2"}) {
-			t.Fatal("expected valid")
-		}
+		assert.True(t, VerifySignature(body, sign(body, "s1"), []string{"s1", "s2"}))
 	})
 
 	t.Run("valid under any configured secret", func(t *testing.T) {
-		if !VerifySignature(body, sign(body, "s2"), []string{"s1", "s2"}) {
-			t.Fatal("expected valid under second secret")
-		}
+		assert.True(t, VerifySignature(body, sign(body, "s2"), []string{"s1", "s2"}))
 	})
 
 	t.Run("valid under no configured secret", func(t *testing.T) {
-		if VerifySignature(body, sign(body, "other"), []string{"s1", "s2"}) {
-			t.Fatal("expected invalid")
-		}
+		assert.False(t, VerifySignature(body, sign(body, "other"), []string{"s1", "s2"}))
 	})
 
 	t.Run("missing prefix", func(t *testing.T) {
-		if VerifySignature(body, "abcdef", []string{"s1"}) {
-			t.Fatal("expected invalid")
-		}
+		assert.False(t, VerifySignature(body, "abcdef", []string{"s1"}))
 	})
 
 	t.Run("empty signature", func(t *testing.T) {
-		if VerifySignature(body, "", []string{"s1"}) {
-			t.Fatal("expected invalid")
-		}
+		assert.False(t, VerifySignature(body, "", []string{"s1"}))
 	})
 
 	t.Run("malformed hex", func(t *testing.T) {
-		if VerifySignature(body, "sha256=zzzz", []string{"s1"}) {
-			t.Fatal("expected invalid")
-		}
+		assert.False(t, VerifySignature(body, "sha256=zzzz", []string{"s1"}))
 	})
 
 	t.Run("empty secrets ignored", func(t *testing.T) {
-		if VerifySignature(body, sign(body, ""), []string{"", "s1"}) {
-			t.Fatal("empty secret must not verify anything")
-		}
+		assert.False(t, VerifySignature(body, sign(body, ""), []string{"", "s1"}),
+			"empty secret must not verify anything")
 	})
 
 	t.Run("no non-empty secrets rejects all", func(t *testing.T) {
-		if VerifySignature(body, sign(body, "s1"), []string{""}) {
-			t.Fatal("expected invalid with no usable secrets")
-		}
+		assert.False(t, VerifySignature(body, sign(body, "s1"), []string{""}),
+			"expected invalid with no usable secrets")
 	})
 }

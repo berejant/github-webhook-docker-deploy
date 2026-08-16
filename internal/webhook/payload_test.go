@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func packageBody(action, owner, name, registry, tag string) []byte {
@@ -27,15 +29,9 @@ func packageBody(action, owner, name, registry, tag string) []byte {
 func TestParsePackageEventAccepted(t *testing.T) {
 	body := packageBody("published", "Example-Org", "My-Service", "https://ghcr.io", "1.2.3")
 	pub, reject := ParsePackageEvent(body, []string{"example-org"}, []string{"ghcr.io"}, false)
-	if reject != nil {
-		t.Fatalf("unexpected reject: %v", reject)
-	}
-	if pub.Repository != "ghcr.io/example-org/my-service" {
-		t.Fatalf("repository = %q", pub.Repository)
-	}
-	if pub.Version != "1.2.3" {
-		t.Fatalf("version = %q", pub.Version)
-	}
+	require.Nil(t, reject)
+	require.Equal(t, "ghcr.io/example-org/my-service", pub.Repository)
+	require.Equal(t, "1.2.3", pub.Version)
 }
 
 func TestParsePackageEventRegistryPackageShape(t *testing.T) {
@@ -52,12 +48,8 @@ func TestParsePackageEventRegistryPackageShape(t *testing.T) {
 		}
 	}`)
 	pub, reject := ParsePackageEvent(body, []string{"example-org"}, []string{"ghcr.io"}, false)
-	if reject != nil {
-		t.Fatalf("unexpected reject: %v", reject)
-	}
-	if pub.Repository != "ghcr.io/example-org/my-service" {
-		t.Fatalf("repository = %q", pub.Repository)
-	}
+	require.Nil(t, reject)
+	require.Equal(t, "ghcr.io/example-org/my-service", pub.Repository)
 }
 
 func TestParsePackageEventPrefersPackageURLRegistry(t *testing.T) {
@@ -66,46 +58,31 @@ func TestParsePackageEventPrefersPackageURLRegistry(t *testing.T) {
 	body := []byte(`{
 		"action": "published",
 		"registry_package": {
-			"name": "supermarket-bot",
-			"namespace": "berejant",
+			"name": "test-app",
+			"namespace": "example",
 			"ecosystem": "CONTAINER",
-			"registry": {"url": "https://CONTAINER.pkg.github.com/berejant"},
+			"registry": {"url": "https://CONTAINER.pkg.github.com/example"},
 			"package_version": {
-				"package_url": "ghcr.io/berejant/supermarket-bot:1.0.12",
+				"package_url": "ghcr.io/example/test-app:1.0.12",
 				"container_metadata": {"tag": {"name": "1.0.12"}}
 			}
 		}
 	}`)
-	pub, reject := ParsePackageEvent(body, []string{"berejant"}, []string{"ghcr.io"}, false)
-	if reject != nil {
-		t.Fatalf("unexpected reject: %v", reject)
-	}
-	if pub.Repository != "ghcr.io/berejant/supermarket-bot" {
-		t.Fatalf("repository = %q, want %q", pub.Repository, "ghcr.io/berejant/supermarket-bot")
-	}
-	if pub.Registry != "ghcr.io" {
-		t.Fatalf("registry = %q, want %q", pub.Registry, "ghcr.io")
-	}
-	if pub.Version != "1.0.12" {
-		t.Fatalf("version = %q", pub.Version)
-	}
+	pub, reject := ParsePackageEvent(body, []string{"example"}, []string{"ghcr.io"}, false)
+	require.Nil(t, reject)
+	require.Equal(t, "ghcr.io/example/test-app", pub.Repository)
+	require.Equal(t, "ghcr.io", pub.Registry)
+	require.Equal(t, "1.0.12", pub.Version)
 }
 
 func TestParsePackageEventExamplePayload(t *testing.T) {
 	body, err := os.ReadFile(filepath.Join("..", "..", "examples", "package-webhook.json"))
-	if err != nil {
-		t.Fatalf("read example payload: %v", err)
-	}
-	pub, reject := ParsePackageEvent(body, []string{"berejant"}, []string{"ghcr.io"}, false)
-	if reject != nil {
-		t.Fatalf("unexpected reject: %v", reject)
-	}
-	if pub.Repository != "ghcr.io/berejant/supermarket-bot" {
-		t.Fatalf("repository = %q, want %q", pub.Repository, "ghcr.io/berejant/supermarket-bot")
-	}
-	if pub.Version != "1.0.12" {
-		t.Fatalf("version = %q", pub.Version)
-	}
+	require.NoError(t, err)
+
+	pub, reject := ParsePackageEvent(body, []string{"example"}, []string{"ghcr.io"}, false)
+	require.Nil(t, reject)
+	require.Equal(t, "ghcr.io/example/test-app", pub.Repository)
+	require.Equal(t, "1.0.12", pub.Version)
 }
 
 func TestParsePackageEventRejections(t *testing.T) {
@@ -127,12 +104,8 @@ func TestParsePackageEventRejections(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, reject := ParsePackageEvent(tt.body, []string{"example-org"}, []string{"ghcr.io"}, false)
-			if reject == nil {
-				t.Fatal("expected reject")
-			}
-			if reject.Reason != tt.wantReason {
-				t.Fatalf("reason = %q, want %q (%s)", reject.Reason, tt.wantReason, reject.Detail)
-			}
+			require.NotNil(t, reject)
+			require.Equal(t, tt.wantReason, reject.Reason, "detail: %s", reject.Detail)
 		})
 	}
 }
@@ -149,30 +122,23 @@ func TestParsePackageEventNonContainerType(t *testing.T) {
 		}
 	}`)
 	_, reject := ParsePackageEvent(body, []string{"example-org"}, []string{"ghcr.io"}, false)
-	if reject == nil || reject.Reason != "ignored" {
-		t.Fatalf("expected ignored reject, got %v", reject)
-	}
+	require.NotNil(t, reject)
+	require.Equal(t, "ignored", reject.Reason)
 }
 
 func TestParsePackageEventAllowLatest(t *testing.T) {
 	body := packageBody("published", "example-org", "svc", "https://ghcr.io", "latest")
 	_, reject := ParsePackageEvent(body, []string{"example-org"}, []string{"ghcr.io"}, true)
-	if reject != nil {
-		t.Fatalf("latest should be accepted when explicitly allowed: %v", reject)
-	}
+	require.Nil(t, reject, "latest should be accepted when explicitly allowed")
 }
 
 func TestValidateVersion(t *testing.T) {
 	valid := []string{"1.2.3", "v1.2.3", "abc1234", "1.2.3-rc.1", "2024.01.15", "release_1"}
 	for _, v := range valid {
-		if err := ValidateVersion(v, false); err != nil {
-			t.Errorf("ValidateVersion(%q) = %v, want nil", v, err)
-		}
+		require.NoError(t, ValidateVersion(v, false), "ValidateVersion(%q)", v)
 	}
 	invalid := []string{"", "latest", "LATEST", "-leading-dash", ".leading-dot", "has space", "has/slash", "tab\tchar"}
 	for _, v := range invalid {
-		if err := ValidateVersion(v, false); err == nil {
-			t.Errorf("ValidateVersion(%q) = nil, want error", v)
-		}
+		require.Error(t, ValidateVersion(v, false), "ValidateVersion(%q)", v)
 	}
 }

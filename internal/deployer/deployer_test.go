@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +15,10 @@ import (
 	"github-webhook-docker-deploy/internal/config"
 	"github-webhook-docker-deploy/internal/dockerx"
 	"github-webhook-docker-deploy/internal/queue"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 // --- log capture ---
@@ -67,38 +70,46 @@ func findSkip(entries []logEntry, reason string) *logEntry {
 	return nil
 }
 
-// --- fakes ---
-
-type fakeDocker struct {
-	containers []dockerx.Container
-	listErr    error
-	listCalls  int
-}
-
-func (f *fakeDocker) ListContainers(context.Context) ([]dockerx.Container, error) {
-	f.listCalls++
-	return f.containers, f.listErr
-}
-
-func (f *fakeDocker) Ping(context.Context) error { return nil }
-
-type recordedCommand struct {
-	dir  string
-	env  []string
-	args []string
-}
-
-type fakeRunner struct {
-	commands []recordedCommand
-	failOn   int // 1-based index of the command to fail; 0 = never
-}
-
-func (f *fakeRunner) Run(_ context.Context, dir string, env []string, args []string) error {
-	f.commands = append(f.commands, recordedCommand{dir: dir, env: env, args: args})
-	if f.failOn > 0 && len(f.commands) == f.failOn {
-		return errors.New("simulated docker failure")
+func findLog(entries []logEntry, level, msg string) *logEntry {
+	for i := range entries {
+		if entries[i].level == level && entries[i].msg == msg {
+			return &entries[i]
+		}
 	}
 	return nil
+}
+
+// --- mocks ---
+
+type mockDocker struct {
+	mock.Mock
+}
+
+func (m *mockDocker) ListContainers(ctx context.Context) ([]dockerx.Container, error) {
+	args := m.Called(ctx)
+	var containers []dockerx.Container
+	if v := args.Get(0); v != nil {
+		containers = v.([]dockerx.Container)
+	}
+	return containers, args.Error(1)
+}
+
+func (m *mockDocker) Ping(ctx context.Context) error {
+	return m.Called(ctx).Error(0)
+}
+
+type mockRunner struct {
+	mock.Mock
+}
+
+func (m *mockRunner) Run(ctx context.Context, dir string, env []string, args []string) error {
+	return m.Called(ctx, dir, env, args).Error(0)
+}
+
+// runCall returns the dir, env, and args of the i-th recorded Run call.
+func (m *mockRunner) runCall(i int) (string, []string, []string) {
+	call := m.Calls[i]
+	return call.Arguments.String(1), call.Arguments.Get(2).([]string), call.Arguments.Get(3).([]string)
 }
 
 // --- fixtures ---
@@ -124,18 +135,14 @@ func testJob() queue.Job {
 
 // newTestDeployer creates a project dir under a temp allowed root with the
 // given compose content, returning the deployer, runner, and paths.
-func newTestDeployer(t *testing.T, composeContent string, docker *fakeDocker) (*Deployer, *fakeRunner, string, string) {
+func newTestDeployer(t *testing.T, composeContent string, docker *mockDocker) (*Deployer, *mockRunner, string, string) {
 	t.Helper()
 	root := t.TempDir()
 	projectDir := filepath.Join(root, "my-service")
-	if err := os.Mkdir(projectDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Mkdir(projectDir, 0o755))
 	composeFile := filepath.Join(projectDir, "compose.yaml")
 	if composeContent != "" {
-		if err := os.WriteFile(composeFile, []byte(composeContent), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.WriteFile(composeFile, []byte(composeContent), 0o644))
 	}
 	cfg := config.Config{
 		AllowedProjectRoot: root,
@@ -144,7 +151,9 @@ func newTestDeployer(t *testing.T, composeContent string, docker *fakeDocker) (*
 		AllowedOwners:      []string{"example-org"},
 		AllowedRegistries:  []string{"ghcr.io"},
 	}
-	runner := &fakeRunner{}
+	docker.Test(t)
+	runner := &mockRunner{}
+	runner.Test(t)
 	return New(cfg, docker, runner), runner, projectDir, composeFile
 }
 
@@ -158,150 +167,111 @@ services:
 
 func TestSuccessfulDeployment(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, docker)
-	docker.containers = []dockerx.Container{
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
 		runningContainer("c1", "project-web-1", repo+":1.2.2",
 			composeLabels(projectDir, composeFile, "my-service", "app")),
-	}
+	}, nil)
+	runner.On("Run", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 2 {
-		t.Fatalf("commands = %d, want 2: %+v", len(runner.commands), runner.commands)
-	}
+	runner.AssertExpectations(t)
+	require.Len(t, runner.Calls, 2)
 
 	wantPull := []string{"compose", "-p", "my-service", "-f", composeFile, "pull", "app"}
 	wantUp := []string{"compose", "-p", "my-service", "-f", composeFile, "up", "-d", "--no-deps", "app"}
-	if !slices.Equal(runner.commands[0].args, wantPull) {
-		t.Fatalf("pull args = %v, want %v", runner.commands[0].args, wantPull)
-	}
-	if !slices.Equal(runner.commands[1].args, wantUp) {
-		t.Fatalf("up args = %v, want %v", runner.commands[1].args, wantUp)
-	}
-	for i, cmd := range runner.commands {
-		if !slices.Contains(cmd.env, "MY_SERVICE_VERSION=1.2.3") {
-			t.Fatalf("command %d env missing MY_SERVICE_VERSION=1.2.3", i)
-		}
-		if cmd.dir != projectDir {
-			t.Fatalf("command %d dir = %q, want %q", i, cmd.dir, projectDir)
-		}
+	_, _, pullArgs := runner.runCall(0)
+	_, _, upArgs := runner.runCall(1)
+	assert.Equal(t, wantPull, pullArgs)
+	assert.Equal(t, wantUp, upArgs)
+	for i := range runner.Calls {
+		dir, env, _ := runner.runCall(i)
+		assert.Contains(t, env, "MY_SERVICE_VERSION=1.2.3", "command %d", i)
+		assert.Equal(t, projectDir, dir, "command %d", i)
 	}
 
-	found := false
-	for _, e := range *entries {
-		if e.msg == "deployment succeeded" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("missing deployment succeeded log")
-	}
+	assert.NotNil(t, findLog(*entries, "INFO", "deployment succeeded"), "missing deployment succeeded log")
 }
 
 func TestNoMatchingContainer(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{containers: []dockerx.Container{
-		runningContainer("c1", "other", "ghcr.io/example-org/other-service:1.0.0", nil),
-	}}
+	docker := &mockDocker{}
 	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "other", "ghcr.io/example-org/other-service:1.0.0", nil),
+	}, nil)
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 0 {
-		t.Fatal("no deployment expected")
-	}
-	found := false
-	for _, e := range *entries {
-		if e.level == "DEBUG" && e.msg == "no container matched webhook image repository" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("missing debug no-match log")
-	}
+	require.Empty(t, runner.Calls, "no deployment expected")
+	assert.NotNil(t, findLog(*entries, "DEBUG", "no container matched webhook image repository"), "missing debug no-match log")
 }
 
 func TestTaglessAndDigestPinnedContainersMatchByRepository(t *testing.T) {
 	for _, image := range []string{repo, repo + "@sha256:" + strings.Repeat("a", 64)} {
 		t.Run(image, func(t *testing.T) {
 			entries := captureLogs(t)
-			docker := &fakeDocker{}
+			docker := &mockDocker{}
 			d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, docker)
-			docker.containers = []dockerx.Container{
+			docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
 				runningContainer("c1", "svc", image,
 					composeLabels(projectDir, composeFile, "my-service", "app")),
-			}
+			}, nil)
+			runner.On("Run", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
 
 			d.Process(context.Background(), testJob())
 
 			// Matched during discovery (not rejected with a parse error) and
 			// deployed, since the Compose expression itself is replaceable.
-			if len(runner.commands) != 2 {
-				t.Fatalf("commands = %d, want 2; logs: %+v", len(runner.commands), *entries)
-			}
+			runner.AssertExpectations(t)
+			require.Len(t, runner.Calls, 2, "logs: %+v", *entries)
 		})
 	}
 }
 
 func TestMultipleMatchesAmbiguous(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{containers: []dockerx.Container{
+	docker := &mockDocker{}
+	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
 		runningContainer("c1", "one", repo+":1.0.0", nil),
 		runningContainer("c2", "two", repo+":1.0.1", nil),
-	}}
-	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
+	}, nil)
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 0 {
-		t.Fatal("no deployment expected")
-	}
-	if findSkip(*entries, "ambiguous_container_match") == nil {
-		t.Fatalf("missing ambiguous_container_match skip: %+v", *entries)
-	}
+	require.Empty(t, runner.Calls, "no deployment expected")
+	require.NotNil(t, findSkip(*entries, "ambiguous_container_match"), "missing ambiguous_container_match skip: %+v", *entries)
 }
 
 func TestStoppedContainerSkipped(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, docker)
-	docker.containers = []dockerx.Container{{
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{{
 		ID: "c1", Name: "svc", Image: repo + ":1.2.2", State: "exited",
 		Labels: composeLabels(projectDir, composeFile, "my-service", "app"),
-	}}
+	}}, nil)
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 0 {
-		t.Fatal("no deployment expected")
-	}
+	require.Empty(t, runner.Calls, "no deployment expected")
 	entry := findSkip(*entries, "container_not_running")
-	if entry == nil {
-		t.Fatalf("missing container_not_running skip: %+v", *entries)
-	}
-	if entry.level != "INFO" {
-		t.Fatalf("skip level = %s, want INFO", entry.level)
-	}
+	require.NotNil(t, entry, "missing container_not_running skip: %+v", *entries)
+	assert.Equal(t, "INFO", entry.level)
 }
 
-func composeSkipTest(t *testing.T, docker *fakeDocker, d *Deployer, runner *fakeRunner, entries *[]logEntry, wantReason, wantMsg string) {
+func composeSkipTest(t *testing.T, d *Deployer, runner *mockRunner, entries *[]logEntry, wantReason, wantMsg string) {
 	t.Helper()
 	d.Process(context.Background(), testJob())
-	if len(runner.commands) != 0 {
-		t.Fatal("no deployment expected")
-	}
+	require.Empty(t, runner.Calls, "no deployment expected")
 	entry := findSkip(*entries, wantReason)
-	if entry == nil {
-		t.Fatalf("missing %s skip: %+v", wantReason, *entries)
-	}
-	if entry.msg != wantMsg {
-		t.Fatalf("msg = %q, want %q", entry.msg, wantMsg)
-	}
+	require.NotNil(t, entry, "missing %s skip: %+v", wantReason, *entries)
+	assert.Equal(t, wantMsg, entry.msg)
 	if wantHint, ok := composeUnavailableHints[wantReason]; ok {
-		if entry.fields["hint"] != wantHint {
-			t.Fatalf("hint = %v, want %q", entry.fields["hint"], wantHint)
-		}
+		assert.Equal(t, wantHint, entry.fields["hint"])
 	}
 }
 
@@ -309,41 +279,49 @@ const yamlUnavailableMsg = "matched container by image repository but Docker Com
 
 func TestComposeLabelsMissing(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", nil)}
-	composeSkipTest(t, docker, d, runner, entries, "compose_labels_missing",
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", nil),
+	}, nil)
+	composeSkipTest(t, d, runner, entries, "compose_labels_missing",
 		"matched container by image repository but Compose metadata is unavailable; skipping deployment")
 }
 
 func TestComposeConfigPathMissing(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, _ := newTestDeployer(t, goodCompose, docker)
 	labels := composeLabels(projectDir, "", "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
-	composeSkipTest(t, docker, d, runner, entries, "compose_config_path_missing", yamlUnavailableMsg)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	composeSkipTest(t, d, runner, entries, "compose_config_path_missing", yamlUnavailableMsg)
 }
 
 func TestComposeFileNotMounted(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
 	// Directory under the allowed root that was never created: the project
 	// mount is missing inside the controller.
 	missingDir := filepath.Join(d.cfg.AllowedProjectRoot, "not-mounted")
 	labels := composeLabels(missingDir, filepath.Join(missingDir, "compose.yaml"), "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
-	composeSkipTest(t, docker, d, runner, entries, "compose_file_not_mounted", yamlUnavailableMsg)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	composeSkipTest(t, d, runner, entries, "compose_file_not_mounted", yamlUnavailableMsg)
 }
 
 func TestComposeFileNotFound(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, _ := newTestDeployer(t, "", docker) // dir exists, file does not
 	labels := composeLabels(projectDir, filepath.Join(projectDir, "compose.yaml"), "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
-	composeSkipTest(t, docker, d, runner, entries, "compose_file_not_found", yamlUnavailableMsg)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	composeSkipTest(t, d, runner, entries, "compose_file_not_found", yamlUnavailableMsg)
 }
 
 func TestComposeFileNotReadable(t *testing.T) {
@@ -351,141 +329,138 @@ func TestComposeFileNotReadable(t *testing.T) {
 		t.Skip("permission checks do not apply to root")
 	}
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, docker)
-	if err := os.Chmod(composeFile, 0o000); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.Chmod(composeFile, 0o000))
 	labels := composeLabels(projectDir, composeFile, "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
-	composeSkipTest(t, docker, d, runner, entries, "compose_file_not_readable", yamlUnavailableMsg)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	composeSkipTest(t, d, runner, entries, "compose_file_not_readable", yamlUnavailableMsg)
 }
 
 func TestComposePathOutsideAllowedRoot(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
 	outside := t.TempDir()
 	outsideFile := filepath.Join(outside, "compose.yaml")
-	if err := os.WriteFile(outsideFile, []byte(goodCompose), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(outsideFile, []byte(goodCompose), 0o644))
 	labels := composeLabels(outside, outsideFile, "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
-	composeSkipTest(t, docker, d, runner, entries, "compose_path_outside_allowed_root", yamlUnavailableMsg)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	composeSkipTest(t, d, runner, entries, "compose_path_outside_allowed_root", yamlUnavailableMsg)
 }
 
 func TestComposePathTraversalOutsideRoot(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, _ := newTestDeployer(t, goodCompose, docker)
 	sneaky := filepath.Join(projectDir, "..", "..", "etc", "compose.yaml")
 	labels := composeLabels(projectDir, sneaky, "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
-	composeSkipTest(t, docker, d, runner, entries, "compose_path_outside_allowed_root", yamlUnavailableMsg)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	composeSkipTest(t, d, runner, entries, "compose_path_outside_allowed_root", yamlUnavailableMsg)
 }
 
 func TestComposeFileParseFailed(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, composeFile := newTestDeployer(t, "services: [broken", docker)
 	labels := composeLabels(projectDir, composeFile, "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
-	composeSkipTest(t, docker, d, runner, entries, "compose_file_parse_failed", yamlUnavailableMsg)
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	composeSkipTest(t, d, runner, entries, "compose_file_parse_failed", yamlUnavailableMsg)
 }
 
 func TestComposeServiceMissing(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, docker)
 	labels := composeLabels(projectDir, composeFile, "my-service", "no-such-service")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
-	composeSkipTest(t, docker, d, runner, entries, "compose_service_missing",
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	composeSkipTest(t, d, runner, entries, "compose_service_missing",
 		"matched container by image repository but Compose service is missing from YAML; skipping deployment")
 }
 
 func TestMultipleComposeFilesUnsupported(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, docker)
 	labels := composeLabels(projectDir, composeFile+","+filepath.Join(projectDir, "override.yaml"), "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+
 	d.Process(context.Background(), testJob())
-	if len(runner.commands) != 0 {
-		t.Fatal("no deployment expected")
-	}
-	if findSkip(*entries, "multiple_compose_files_unsupported") == nil {
-		t.Fatalf("missing multiple_compose_files_unsupported skip: %+v", *entries)
-	}
+
+	require.Empty(t, runner.Calls, "no deployment expected")
+	require.NotNil(t, findSkip(*entries, "multiple_compose_files_unsupported"),
+		"missing multiple_compose_files_unsupported skip: %+v", *entries)
 }
 
 func TestNoVersionVariable(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	content := "services:\n  app:\n    image: ghcr.io/example-org/my-service:latest\n"
 	d, runner, projectDir, composeFile := newTestDeployer(t, content, docker)
 	labels := composeLabels(projectDir, composeFile, "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 0 {
-		t.Fatal("no deployment expected")
-	}
+	require.Empty(t, runner.Calls, "no deployment expected")
 	entry := findSkip(*entries, "no_version_variable")
-	if entry == nil {
-		t.Fatalf("missing no_version_variable skip: %+v", *entries)
-	}
-	if entry.msg != "matched container but no image version environment variable was found; skipping deployment" {
-		t.Fatalf("msg = %q", entry.msg)
-	}
-	if entry.fields["hint"] != "use an image tag expression such as ${MY_SERVICE_VERSION}" {
-		t.Fatalf("hint = %v", entry.fields["hint"])
-	}
-	if entry.fields["image_expression"] != "ghcr.io/example-org/my-service:latest" {
-		t.Fatalf("image_expression = %v", entry.fields["image_expression"])
-	}
+	require.NotNil(t, entry, "missing no_version_variable skip: %+v", *entries)
+	assert.Equal(t, "matched container but no image version environment variable was found; skipping deployment", entry.msg)
+	assert.Equal(t, "use an image tag expression such as ${MY_SERVICE_VERSION}", entry.fields["hint"])
+	assert.Equal(t, "ghcr.io/example-org/my-service:latest", entry.fields["image_expression"])
 }
 
 func TestAmbiguousVersionVariable(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	content := "services:\n  app:\n    image: ghcr.io/example-org/my-service:${MAJOR}.${MINOR}\n"
 	d, runner, projectDir, composeFile := newTestDeployer(t, content, docker)
 	labels := composeLabels(projectDir, composeFile, "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 0 {
-		t.Fatal("no deployment expected")
-	}
-	if findSkip(*entries, "ambiguous_version_variable") == nil {
-		t.Fatalf("missing ambiguous_version_variable skip: %+v", *entries)
-	}
+	require.Empty(t, runner.Calls, "no deployment expected")
+	require.NotNil(t, findSkip(*entries, "ambiguous_version_variable"),
+		"missing ambiguous_version_variable skip: %+v", *entries)
 }
 
 func TestDigestPinnedComposeImageNotReplaceable(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	content := "services:\n  app:\n    image: ghcr.io/example-org/my-service@sha256:" + strings.Repeat("a", 64) + "\n"
 	d, runner, projectDir, composeFile := newTestDeployer(t, content, docker)
 	labels := composeLabels(projectDir, composeFile, "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 0 {
-		t.Fatal("no deployment expected")
-	}
-	if findSkip(*entries, "image_not_tag_replaceable") == nil {
-		t.Fatalf("missing image_not_tag_replaceable skip: %+v", *entries)
-	}
+	require.Empty(t, runner.Calls, "no deployment expected")
+	require.NotNil(t, findSkip(*entries, "image_not_tag_replaceable"),
+		"missing image_not_tag_replaceable skip: %+v", *entries)
 }
 
 func TestPathMappingApplied(t *testing.T) {
 	captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, docker)
 
 	// Labels carry host paths under /opt; the controller sees them under the
@@ -495,48 +470,41 @@ func TestPathMappingApplied(t *testing.T) {
 		ControllerPrefix: d.cfg.AllowedProjectRoot,
 	}}
 	labels := composeLabels("/opt/my-service", "/opt/my-service/compose.yaml", "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	runner.On("Run", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Twice()
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 2 {
-		t.Fatalf("commands = %d, want 2", len(runner.commands))
-	}
-	if runner.commands[0].dir != projectDir {
-		t.Fatalf("dir = %q, want %q", runner.commands[0].dir, projectDir)
-	}
-	if !slices.Contains(runner.commands[0].args, composeFile) {
-		t.Fatalf("pull args %v missing mapped compose file %q", runner.commands[0].args, composeFile)
-	}
+	runner.AssertExpectations(t)
+	require.Len(t, runner.Calls, 2)
+	dir, _, pullArgs := runner.runCall(0)
+	assert.Equal(t, projectDir, dir)
+	assert.Contains(t, pullArgs, composeFile, "pull args missing mapped compose file")
 }
 
 func TestPullFailureStopsDeployment(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{}
+	docker := &mockDocker{}
 	d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, docker)
-	runner.failOn = 1
 	labels := composeLabels(projectDir, composeFile, "my-service", "app")
-	docker.containers = []dockerx.Container{runningContainer("c1", "svc", repo+":1.2.2", labels)}
+	docker.On("ListContainers", mock.Anything).Return([]dockerx.Container{
+		runningContainer("c1", "svc", repo+":1.2.2", labels),
+	}, nil)
+	runner.On("Run", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(errors.New("simulated docker failure")).Once()
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 1 {
-		t.Fatalf("commands = %d, want 1 (up must not run after failed pull)", len(runner.commands))
-	}
-	failed := false
-	for _, e := range *entries {
-		if e.level == "ERROR" && e.msg == "deployment failed" {
-			failed = true
-		}
-	}
-	if !failed {
-		t.Fatalf("missing deployment failed log: %+v", *entries)
-	}
+	require.Len(t, runner.Calls, 1, "up must not run after failed pull")
+	require.NotNil(t, findLog(*entries, "ERROR", "deployment failed"),
+		"missing deployment failed log: %+v", *entries)
 }
 
 func TestDeployRejectsMissingVersionVariable(t *testing.T) {
 	captureLogs(t)
-	d, _, projectDir, composeFile := newTestDeployer(t, goodCompose, &fakeDocker{})
+	d, _, projectDir, composeFile := newTestDeployer(t, goodCompose, &mockDocker{})
 	err := d.Deploy(context.Background(), Target{
 		ContainerName:  "svc",
 		ComposeProject: "my-service",
@@ -544,14 +512,12 @@ func TestDeployRejectsMissingVersionVariable(t *testing.T) {
 		ComposeDir:     projectDir,
 		ComposeFile:    composeFile,
 	}, "1.2.3")
-	if err == nil {
-		t.Fatal("expected internal error for missing version variable")
-	}
+	require.Error(t, err, "expected internal error for missing version variable")
 }
 
 func TestDeployRejectsInvalidVersion(t *testing.T) {
 	captureLogs(t)
-	d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, &fakeDocker{})
+	d, runner, projectDir, composeFile := newTestDeployer(t, goodCompose, &mockDocker{})
 	err := d.Deploy(context.Background(), Target{
 		ContainerName:   "svc",
 		ComposeProject:  "my-service",
@@ -560,31 +526,18 @@ func TestDeployRejectsInvalidVersion(t *testing.T) {
 		ComposeFile:     composeFile,
 		VersionVariable: "MY_SERVICE_VERSION",
 	}, "bad version!")
-	if err == nil {
-		t.Fatal("expected validation error")
-	}
-	if len(runner.commands) != 0 {
-		t.Fatal("no commands expected for invalid version")
-	}
+	require.Error(t, err)
+	require.Empty(t, runner.Calls, "no commands expected for invalid version")
 }
 
 func TestListContainersErrorLogged(t *testing.T) {
 	entries := captureLogs(t)
-	docker := &fakeDocker{listErr: fmt.Errorf("socket unavailable")}
+	docker := &mockDocker{}
 	d, runner, _, _ := newTestDeployer(t, goodCompose, docker)
+	docker.On("ListContainers", mock.Anything).Return(nil, fmt.Errorf("socket unavailable"))
 
 	d.Process(context.Background(), testJob())
 
-	if len(runner.commands) != 0 {
-		t.Fatal("no deployment expected")
-	}
-	found := false
-	for _, e := range *entries {
-		if e.level == "ERROR" && e.msg == "failed to list Docker containers" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("missing list error log")
-	}
+	require.Empty(t, runner.Calls, "no deployment expected")
+	require.NotNil(t, findLog(*entries, "ERROR", "failed to list Docker containers"), "missing list error log")
 }

@@ -2,4 +2,3 @@
 /dist/
 *.test
 .env
-/examples

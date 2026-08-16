@@ -4,31 +4,23 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestEnqueueDeduplicatesDeliveries(t *testing.T) {
 	q := New(8)
-	if got := q.Enqueue("d-1", "ghcr.io/o/s", "1.0.0"); got != StatusQueued {
-		t.Fatalf("first enqueue = %v", got)
-	}
-	if got := q.Enqueue("d-1", "ghcr.io/o/s", "1.0.0"); got != StatusDuplicate {
-		t.Fatalf("duplicate enqueue = %v, want StatusDuplicate", got)
-	}
+	require.Equal(t, StatusQueued, q.Enqueue("d-1", "ghcr.io/o/s", "1.0.0"))
+	require.Equal(t, StatusDuplicate, q.Enqueue("d-1", "ghcr.io/o/s", "1.0.0"))
 }
 
 func TestEnqueueFullQueue(t *testing.T) {
 	q := New(1)
-	if got := q.Enqueue("d-1", "ghcr.io/o/s", "1.0.0"); got != StatusQueued {
-		t.Fatalf("first enqueue = %v", got)
-	}
-	if got := q.Enqueue("d-2", "ghcr.io/o/s", "1.0.1"); got != StatusFull {
-		t.Fatalf("second enqueue = %v, want StatusFull", got)
-	}
+	require.Equal(t, StatusQueued, q.Enqueue("d-1", "ghcr.io/o/s", "1.0.0"))
+	require.Equal(t, StatusFull, q.Enqueue("d-2", "ghcr.io/o/s", "1.0.1"))
 	// A rejected delivery is not marked seen and may be retried later.
 	<-q.jobs
-	if got := q.Enqueue("d-2", "ghcr.io/o/s", "1.0.1"); got != StatusQueued {
-		t.Fatalf("retry enqueue = %v, want StatusQueued", got)
-	}
+	require.Equal(t, StatusQueued, q.Enqueue("d-2", "ghcr.io/o/s", "1.0.1"))
 }
 
 func TestOlderQueuedDeliverySuperseded(t *testing.T) {
@@ -58,16 +50,10 @@ func TestOlderQueuedDeliverySuperseded(t *testing.T) {
 	cancel()
 
 	// d-1 must be skipped as superseded; d-2 and d-3 must be processed.
-	for _, job := range got {
-		if job.DeliveryID == "d-1" {
-			t.Fatal("superseded delivery d-1 was processed")
-		}
+	deliveries := make([]string, len(got))
+	for i, job := range got {
+		deliveries[i] = job.DeliveryID
 	}
-	seen := map[string]bool{}
-	for _, job := range got {
-		seen[job.DeliveryID] = true
-	}
-	if !seen["d-2"] || !seen["d-3"] {
-		t.Fatalf("expected d-2 and d-3 processed, got %+v", got)
-	}
+	require.NotContains(t, deliveries, "d-1", "superseded delivery d-1 was processed")
+	require.ElementsMatch(t, []string{"d-2", "d-3"}, deliveries)
 }

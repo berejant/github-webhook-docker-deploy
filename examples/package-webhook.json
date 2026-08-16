@@ -1,0 +1,374 @@
+{
+  "action": "published",
+  "registry_package": {
+    "id": 14406099,
+    "name": "test-app",
+    "namespace": "example",
+    "description": "",
+    "ecosystem": "CONTAINER",
+    "package_type": "CONTAINER",
+    "html_url": "https://github.com/example/packages/14406099",
+    "created_at": "2026-08-13T16:55:08Z",
+    "updated_at": "2026-08-16T12:24:24Z",
+    "owner": {
+      "login": "example",
+      "id": 6256227,
+      "node_id": "MDQ6VXNlcjYyNTYyMjc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/6256227?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/example",
+      "html_url": "https://github.com/example",
+      "followers_url": "https://api.github.com/users/example/followers",
+      "following_url": "https://api.github.com/users/example/following{/other_user}",
+      "gists_url": "https://api.github.com/users/example/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/example/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/example/subscriptions",
+      "organizations_url": "https://api.github.com/users/example/orgs",
+      "repos_url": "https://api.github.com/users/example/repos",
+      "events_url": "https://api.github.com/users/example/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/example/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "package_version": {
+      "id": 1138150764,
+      "version": "sha256:6246fec14561cb87e2939403786484e269da365adba0f52e27e1e7401cef3837",
+      "name": "sha256:6246fec14561cb87e2939403786484e269da365adba0f52e27e1e7401cef3837",
+      "description": "",
+      "summary": "",
+      "body": {
+        "repository": {
+          "repository": {
+            "id": 1327120134,
+            "name": "test-app",
+            "owner_id": 6256227,
+            "parent_id": null,
+            "sandbox": null,
+            "updated_at": "2026-08-16T11:41:40.000Z",
+            "created_at": "2026-08-07T20:11:56.000Z",
+            "public": false,
+            "description": null,
+            "homepage": null,
+            "source_id": 1187822605,
+            "public_push": null,
+            "disk_usage": 1039,
+            "locked": false,
+            "pushed_at": "2026-08-16T12:45:07.000Z",
+            "watcher_count": 0,
+            "public_fork_count": 0,
+            "primary_language_name_id": 190,
+            "has_issues": true,
+            "has_wiki": false,
+            "has_downloads": true,
+            "organization_id": null,
+            "disabled_at": null,
+            "disabled_by": null,
+            "disabling_reason": null,
+            "health_status": null,
+            "pushed_at_usec": 965618,
+            "active": true,
+            "reflog_sync_enabled": false,
+            "made_public_at": null,
+            "user_hidden": 0,
+            "maintained": true,
+            "template": false,
+            "owner_login": "example",
+            "world_writable_wiki": false,
+            "refset_updated_at": "2026-08-16T12:45:07.000Z",
+            "disabling_detail": null,
+            "archived_at": null,
+            "deleted_at": null,
+            "subscribers_count": 0,
+            "raw_data": {
+              "data": {
+                "created_by_user_id": 6256227,
+                "primary_language_name": "Go",
+                "completed_onboarding_tasks": [
+
+                ]
+              }
+            }
+          }
+        },
+        "info": {
+          "path": "README.md",
+          "name": "README.md",
+          "mode": 33188,
+          "type": "blob",
+          "oid": "5849a21142a19002b836cca94aaca8b53473453a",
+          "size": 28760,
+          "collection": true,
+          "truncated": false,
+          "size_over_limit": false,
+          "encoding": "UTF-8",
+          "data": "# Grocery Cart Bot\n\nA Telegram text/voice bot that turns a fuzzy shopping list (\"i need potato,\nmeat, eggs, cheese\") into a filled cart in a Cyprus supermarket account\n(Alphamega, Alion). The user finalizes and pays on the store site — the bot\nnever touches checkout or payment endpoints.\n\nArchitecture, constraints and decisions live in [AGENTS.md](AGENTS.md). This\nfile covers running the thing.\n\n## Status\n\n| Build-order step (§13) | State |\n|---|---|\n| 0. Store recon (DevTools capture) | **not done** — cannot be automated; see [Store adapters](#store-adapters) |\n| 1. Catalog pipeline (scrape → Postgres → Typesense) | implemented, driven by the fixture catalog until recon lands |\n| 2. Text bot: parse → match → clarify → cart | implemented |\n| 3. `authmanager` + `cartfiller` | implemented against the adapter interface; endpoints pending recon |\n| 4. Voice input + voice archive | implemented |\n| 5. Admin web UI (sessions, trace timeline, audio) | implemented |\n| 6. Purchase-history personalization | implemented (order-history import needs the recon endpoint) |\n| 7. Abuse protection (§12) | implemented |\n| 8. Second store, cart edit commands, OOS feedback | implemented (Alion behind `STORE_ALION_ENABLED`) |\n| 9. Group chat mode, paywall infrastructure | implemented, `PAYWALL_ENABLED=false` |\n| 10. Notes / \"notetake\" | implemented |\n| Multilingual replies (ru / uk / en / el) | implemented |\n| NATS, Mini App, embeddings | not started (stage 2/3, by design) |\n\n## Layout\n\n```\ncmd/bot            composition root (Fx modules, lifecycle)\ninternal/config    env parsing (caarlos0/env + godotenv), one Config struct\ninternal/i18n      reply languages, detection, message catalogs\ninternal/httpclient single outbound client factory (per-destination proxy)\ninternal/logging   slog + trace_id on every line\ninternal/db        Postgres (pgx), goose migrations (one file per table), repositories\ninternal/audit     append-only event log, redaction at the door\ninternal/llm       thin OpenRouter wrapper, versioned prompts in embed.FS\ninternal/voice     STT (Groq or Deepgram, one env switch) + voice archive (write/prune)\ninternal/search    thin Typesense client\ninternal/catalog   scrape → hash → upsert → index, offline normalization\ninternal/stores    Client contract only; one hand-written driver per store\n                   (stores/alphamega, stores/alion) + stores/dryrun\ninternal/authmanager  login flows, age-encrypted credentials, keepalive\ninternal/matcher   history → Typesense → batched LLM ranking\ninternal/cartfiller  paced add-to-cart, order lifecycle, OOS signals\ninternal/guard     strikes, quotas, voice guard, ban ladder\ninternal/billing   paywall, quotas, discounts\ninternal/dialog    Telegram handlers, sessions, inline keyboards\ninternal/retention daily housekeeping (events, voice, carts, sessions)\ninternal/adminui   LAN-only audit UI (net/http + html/template)\n```\n\n## Running\n\nTasks are run with [Task](https://taskfile.dev) (`brew install go-task`);\n`task` on its own lists them.\n\n```sh\ncp .env.example .env      # then fill it in\ntask keygen               # credential encryption key → CREDENTIALS_AGE_IDENTITY\ntask up                   # docker compose: bot + postgres + typesense\ntask logs\n```\n\nLocally, without Docker (`.env` is picked up automatically):\n\n```sh\ntask test && task run\n```\n\n### Catalog sync by hand\n\nThe catalog syncs itself once a day (`CATALOG_SCRAPE_AT`), but a first fill or a\nre-run after a scraper fix should not have to wait for the tick. Two ways in,\nboth going through the same runner, which refuses to run two passes at once:\n\n```sh\ntask sync                 # every enabled store, then exit\ntask sync -- alion        # one store\ndocker compose run --rm bot sync   # same, against the running stack's services\n```\n\nThe `sync` subcommand boots only the catalog half of the graph — no Telegram\npoller (a second long poll would steal the bot's updates), no admin UI, no\ntickers — runs one pass in the foreground, prints per-store counts and exits\nnon-zero if any store failed. The admin UI's **catalog** page has the same\ntrigger as a button, and runs inside the live process, so it reuses the browser\nsessions that are already warm; prefer it while the bot is up.\n\n### Rebuilding the search index\n\n`sync` skips a product whose content hash has not moved (§4) — which is exactly\nwrong when the *index*, not the catalog, is what went missing. A database filled\nby hand, restored from a dump, or left behind by a wiped Typesense volume has\nhashes that all say \"nothing to do\" while Typesense says nothing at all. The\n`reindex` subcommand ignores hashes and scrapers entirely and pushes every row\nin `products` straight into the index:\n\n```sh\ntask reindex                      # every store, upsert into the live collection\ntask reindex -- alion             # one store\ntask reindex -- --recreate        # drop the collection first, then refill\ndocker compose run --rm bot reindex\n```\n\nThe default is upsert-only, so it is safe to run while the bot is serving —\ndocuments are replaced in place. `--recreate` deletes the collection before\nrefilling, which is the only way to evict a document whose product no longer\nexists in Postgres; **the index is empty until the refill lands**, so stop the\nbot for it. Because the drop takes every store's documents with it, `--recreate`\nrefuses a store argument rather than silently emptying the others.\n\nRows are read in id-ordered pages and shipped in bulk imports, so the rebuild\ncosts a few MB whatever the catalog size (§2). The command exits non-zero if any\nleg failed.\n\nMigrations run automatically at start (`POSTGRES_MIGRATE_ON_RUN=true`). They are\n[goose](https://github.com/pressly/goose) files embedded in the binary, one per\ntable under `internal/db/migrations/`, each with an `Up` and a `Down` block. To\nadd a table, add `000NN_create_<table>.sql`; never edit an applied file.\n\nConfiguration is parsed with [caarlos0/env](https://github.com/caarlos0/env) from\nstruct tags, and a local `.env` is loaded automatically by\n[godotenv](https://github.com/joho/godotenv) when present — so a local run needs\nno `export`. In Docker the environment is injected directly and no `.env` is\nneeded.\n\n### Shopping both stores at once\n\nThe first question of an order is which supermarket to fill, and the answer may\nbe **both**. The bot then searches both catalogs in one query, shows candidates\nlabelled with their store and price side by side, and each pick lands in that\nstore's cart:\n\n```\nWhich one for \"milk\"?\n\n1. Alphamega · Lanitis Fresh Milk 1L — €1.45\n2. Alion · Lanitis Fresh Milk 1L — €1.39\n3. Alphamega · Charalambides Milk 1L — €1.50\n4. Alion · Pittas Milk 1L — €1.30\n```\n\nWhen the same product turns up in both stores the bot does not ask — it takes\nthe cheaper one. \"Same product\" means the same brand and the same package size;\nanything less certain becomes a question.\n\n**A cross-store order is two carts and two checkouts**, so it is also two\ndelivery fees. That is why \"both\" is asked per order rather than set once. If\nevery pick happens to come from one store, only that store gets a cart, a login\nprompt and a link — the other one is never mentioned again.\n\nThe printed cart stays a single numbered list across both stores, so \"убери 2\"\nand \"2 x 3\" work exactly as before. `/store` reopens the picker at any time:\nadding a store mid-list is always allowed, dropping one is refused while its\nlines are still in the cart.\n\nQuota-wise one list is one order however many stores it filled. Sync limits stay\nper store, and a store that is down or not yet connected fails only its own half\n— the other store still fills.\n\n### Connecting happens when you sync\n\nYou do not have to connect a store before building a list. Tap **Sync** and, if\nthe bot has no usable login for a store in the order, it asks for it right there\n— phone and SMS code for Alphamega, e-mail and password for Alion — and fills\nthe cart as soon as you answer. No `/connect`, no finding the cart again, no\nsecond tap. An expired session takes the same path.\n\nIf the order spans both stores and neither is connected, it asks for one at a\ntime and syncs once at the end. If a login fails, the carts are left exactly as\nthey were and tapping Sync again starts over.\n\nTwo limits worth knowing:\n\n- **Logins only happen in a private chat** (a group would show your credentials\n  to everyone in it). Syncing from a family group when a store still needs\n  connecting tells you to connect in a DM first; the cart is kept.\n- **A store the bot has given up on is not asked about.** If Alphamega is\n  returning errors, the bot will not ask for an SMS code it cannot use — it\n  reports the outage and leaves the cart alone.\n\n### Session keepalive\n\nAlphamega drops a session **20 minutes after its last request**, and the whole\nlogin dies with it — there is no password for that store, so the only way back\nis a fresh SMS relayed by the user. Left alone, every order would start with\nthat. The bot therefore warms each stored Alphamega session about every 13\nminutes (jittered) and writes the rotated cookie jar back. Alion is never\nwarmed: it holds the password and logs back in on its own.\n\nNormally this runs inside the bot and needs nothing from you. The subcommand is\nfor server work:\n\n```sh\nbot keepalive                  # run the worker in the foreground until stopped\nbot keepalive --once           # one pass over what is due now, then exit\nbot keepalive --once --force   # ignore the schedule: resolve every live session\ndocker compose run --rm bot keepalive --once --force\n```\n\n`--once --force` is the one to reach for after downtime: it visits every stored\nsession in a single pass instead of waiting for the schedule to release them a\nfew at a time, and marks the ones that did not survive so users get a reconnect\nprompt rather than a failure mid-cart. It is safe to run while the bot is up —\na Postgres advisory lock lets only one pass work at a time, and the other simply\nreports that it did nothing. (Two passes at once would be actively harmful: the\nstore rotates the session cookie on every request, so the loser of the race\nwould write back a stale key and kill the session both were keeping.)\n\nTo run warming as its own process, set `KEEPALIVE_ENABLED=false` for the bot and\nrun `bot keepalive` alongside it. It must reach the same Postgres — the\ncredentials and the age key are what the work needs, so this is a second process\non the same host, not a second host.\n\nA session that could not be kept alive is marked disconnected in `credentials`\n(`needs_reauth`, with `expired_at`), which the dialog turns into a \"use /connect\nto reconnect\" prompt at the start of the next conversation. Credentials of users\nwho have not touched the bot in six months are deleted outright.\n\nIf Alphamega itself is down, the driver notices — ten consecutive storefront\nerror pages stop all Alphamega traffic for an hour — and the keepalive pass does\nnothing at all rather than marking everyone disconnected over an outage. Users\nwho try to sync during that hour are told the store is not responding.\n\n### Telegram setup\n\n1. Create the bot with **@BotFather**, copy the token into `TELEGRAM_TOKEN`.\n2. For family group chats: **disable privacy mode**\n   (`/setprivacy` → *Disable*). Without this the bot only sees commands and\n   mentions, and the \"wife dictates directly in the group\" flow does not work\n   (§5c).\n3. Account connection (SMS codes, passwords) happens **only in the private\n   chat** with the bot, never in a group.\n\n### Languages\n\nThe bot replies in **Russian, Ukrainian, English or Greek**, picked\nautomatically — nothing to configure and nothing for the user to do. The\nlanguage is resolved per message, most explicit signal first:\n\n1. the language the user picked with `/language` (stored on the user row);\n2. **the Telegram profile locale** (`language_code`) — the automatic default,\n   and the only language signal Telegram exposes about a user;\n3. the language of the message itself, for the profiles that carry no locale or\n   one the bot does not speak (a German client writing a Russian list); voice\n   messages are judged by their transcript;\n4. English.\n\nDetection is script-based: Greek, Cyrillic or Latin, with Ukrainian told apart\nfrom Russian by their distinctive letters (`і ї є ґ` vs `ы ъ э`) so the shared\nCyrillic core never decides on its own.\n\nIn a group chat the owner's `/language` choice applies to everyone; without one,\neach member is answered in their own profile language (§5c).\n\n`language_code` is stored on the user row and shown in the admin UI, so it is\nvisible why a given user is being answered in a given language. It is refreshed\non every message but never overwrites an explicit `/language` choice.\n\n**Stores are a separate matter.** A store publishes its catalog in one or two\nlanguages — both Alphamega and Alion publish Greek and English — and catalog\ndata is never translated (§6): candidate buttons always show `name_raw` exactly\nas the store lists it. When the store publishes nothing in the user's language,\nthe bot appends a readable hint after the raw title (the store's English title if\nthere is one, otherwise the derived `product_type`). A store's languages are\ndeclared by its driver (`Languages()`) and mirrored in the `stores.languages`\ncolumn.\n\nAdding a language means adding one entry to `catalogs` in\n`internal/i18n/messages.go`; `TestCatalogsAreComplete` and\n`TestFormatVerbsMatchAcrossLanguages` fail until it is complete and consistent.\n\n### Admin UI\n\n`http://<nas-lan-ip>:8081`, HTTP Basic Auth (`ADMIN_UI_USER` /\n`ADMIN_UI_PASSWORD`). Session list → trace timeline → inline audio player,\nplus strikes/bans (with manual unban), discount grant/revoke, and a catalog\npage with product counts, the last sync's per-store numbers and a sync-now\nbutton (all stores or one).\n\n**Never port-forward, tunnel or reverse-proxy this listener** — it is the one\nsanctioned HTTP server and it stays on the LAN (§2).\n\n## Store adapters\n\nStep 0 of the build order is a DevTools capture of each store's real traffic;\nit decides whether the adapters are HTTP clients or browser automation. It\ncannot be done from a repo, so both stores ship in **dry-run mode**:\n\n- `STORE_*_MODE=dryrun` (default) — no outbound calls at all. Logins succeed,\n  add-to-cart is recorded in memory, and a small built-in fixture catalog\n  (~22 products, Greek + English titles) flows through the real scrape →\n  normalize → index → match → clarify → fill path. This is for local\n  verification only; it proves the pipeline, never the integration.\n- `STORE_*_MODE=api` — the real driver for that store.\n\n**There is no shared API client.** `internal/stores` holds only the `Client`\ninterface; each store is a hand-written driver in its own package\n(`internal/stores/alphamega`, `internal/stores/alion`) with its own endpoints,\nits own request shapes and its own recon notes. Stores have nothing in common\nbelow the interface — Alphamega reads a hosted search index and posts HTML\nforms, Alion serves HTML fragments over a stateful PHP session — and an\nabstraction spanning both only moved the differences into configuration.\n\nAdding a store is: write a driver package implementing `stores.Client`, expose\nan `fx.Module` that registers it into the `\"stores\"` value group, and add one\nline to `cmd/bot/main.go`. Endpoints belong in the driver, not in config.\n\nRules that must survive the recon: API before HTML before browser automation;\nhuman-like pacing on every authenticated action; **no checkout or payment\nendpoint may ever be added** (§11).\n\nGolden-file tests for adapters (recorded real responses, credentials scrubbed)\ngo next to the spec once traffic exists.\n\n## Environment variables\n\n### Required\n\n| Variable | Meaning |\n|---|---|\n| `TELEGRAM_TOKEN` | BotFather token |\n| `POSTGRES_DSN` | `postgres://user:pass@host:5432/db?sslmode=disable` |\n| `CREDENTIALS_AGE_IDENTITY` | age X25519 secret key for credentials at rest; never stored beside the ciphertext |\n| `ADMIN_UI_PASSWORD` | Basic-auth password (required when the admin UI is enabled) |\n\n### General\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `APP_ENV` | `dev` | `dev` = text logs, anything else = JSON |\n| `LOG_LEVEL` | `info` | slog level |\n| `HTTP_USER_AGENT` | desktop Chrome UA | applied to every outbound request |\n| `HTTP_TIMEOUT` | `30s` | default per-destination timeout |\n| `PROXY_TELEGRAM`, `PROXY_OPENROUTER`, `PROXY_GROQ`, `PROXY_DEEPGRAM`, `PROXY_TYPESENSE`, `PROXY_ALPHAMEGA`, `PROXY_ALION` | empty | per-destination proxy URL; empty = direct |\n\n### Telegram / Postgres / Typesense\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `TELEGRAM_POLL_TIMEOUT` | `10s` | long-poll timeout |\n| `TELEGRAM_ADMIN_IDS` | empty | comma-separated Telegram ids of admins |\n| `TELEGRAM_API_URL` | empty | Bot API endpoint override; only the startup smoke test sets it |\n| `TELEGRAM_SUPPORT_BOT` | empty | username of the support bot advertised in `/start`; empty hides the line |\n\nThere is no variable for the reply language: it is per user, resolved per message\nand changed with `/language`.\n| `POSTGRES_MAX_CONNS` / `POSTGRES_MIN_CONNS` | `8` / `1` | pool size |\n| `POSTGRES_MIGRATE_ON_RUN` | `true` | apply embedded migrations at start |\n| `TYPESENSE_URL` | `http://typesense:8108` | search endpoint |\n| `TYPESENSE_API_KEY` | empty | search API key |\n| `TYPESENSE_COLLECTION` | `products` | collection name |\n| `TYPESENSE_TIMEOUT` | `5s` | search timeout |\n\n### LLM routing (§7)\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | gateway |\n| `OPENROUTER_API_KEY` | empty | gateway key |\n| `OPENROUTER_REFERER`, `OPENROUTER_TITLE` | repo URL / `grocery-cart-bot` | attribution headers |\n| `LLM_TIMEOUT` | `45s` | per-call timeout |\n| `LLM_PARSE_MODEL`, `LLM_PARSE_FALLBACKS` | Gemini Flash, Haiku | list parsing (interactive) |\n| `LLM_RANK_MODEL`, `LLM_RANK_FALLBACKS` | same tier | candidate ranking, one batched call per cart |\n| `LLM_ATTRIBUTES_MODEL`, `LLM_ATTRIBUTES_FALLBACKS` | same tier | the \"which milk?\" question for ambiguous items, one batched call per cart |\n| `LLM_CLARIFY_MODEL`, `LLM_CLARIFY_FALLBACKS` | Ministral 8B | clarification resolution; only for replies the deterministic choice parser cannot read |\n| `LLM_NORMALIZE_MODEL` | Gemini Flash Lite | offline catalog normalization |\n| `LLM_*_MAX_TOKENS`, `LLM_*_TEMPERATURE` | see `config.go` | per-tier overrides |\n\nFallback arrays are sent to OpenRouter as the server-side `models` array. Never\nput free-tier models on the interactive path.\n\n### Voice (§9, §12)\n\nSpeech to text has two interchangeable backends behind one interface\n(`voice.Transcriber`); `VOICE_STT_PROVIDER` picks which one is built. Only the\nselected one is constructed, so the other vendor's key may stay unset.\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `VOICE_STT_PROVIDER` | `groq` | `groq` or `deepgram`; case-insensitive, an unknown name fails at startup |\n| `GROQ_BASE_URL` / `GROQ_API_KEY` / `GROQ_STT_MODEL` | Groq / empty / `whisper-large-v3-turbo` | speech to text |\n| `GROQ_TIMEOUT` | `60s` | STT timeout |\n| `DEEPGRAM_API_KEY` | empty | **required** when the provider is `deepgram` |\n| `DEEPGRAM_STT_MODEL` | `nova-3` | Deepgram model id; only nova-3 understands `multi` |\n| `DEEPGRAM_STT_LANGUAGE` | `multi` | language code, or `multi` for the multilingual mode |\n| `DEEPGRAM_HOST` | empty | endpoint override (self-hosted); empty = the hosted API |\n| `DEEPGRAM_TIMEOUT` | `60s` | STT timeout |\n| `VOICE_MAX_SEC` / `VOICE_MIN_SEC` | `90` / `1` | duration guard, checked **before** download |\n| `VOICE_STORE_ENABLED` | `true` | archive recordings (transcription is unaffected) |\n| `VOICE_ARCHIVE_DIR` | `/data/voice` | archive root, `YYYY/MM/<trace>_<msg>.ogg` |\n| `VOICE_RETENTION_DAYS` | `90` | whole-month folders older than this are deleted, flag or not |\n\n### Catalog, cart, guards, paywall\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `CATALOG_ENABLED` | `true` | run the daily sync |\n| `CATALOG_SCRAPE_AT` | `04:30` | local time, HH:MM |\n| `CATALOG_REQUEST_DELAY` | `400ms` | pacing between catalog requests |\n| `CATALOG_NORMALIZE_BATCH` | `40` | products per offline normalization call |\n| `CART_MAX_ITEMS` | `100` | hard cart cap (product limit, no strike) |\n| `CART_MAX_SYNCS` | `5` | syncs per order; store-side failures do not consume one |\n| `CART_TTL` | `12h` | after the first sync an order becomes history |\n| `CART_IDLE_TIMEOUT` | `6h` | never-synced carts are abandoned |\n| `CART_FILL_MIN_DELAY` / `CART_FILL_MAX_DELAY` | `900ms` / `2500ms` | human-like pacing while filling |\n| `GUARD_STRIKES_TO_BAN` | `5` | off-topic strikes before a ban |\n| `GUARD_CLEAN_STREAK_TO_RESET` | `4` | accepted messages in a row that clear the off-topic strikes (`0` disables) |\n| `GUARD_VOICE_VIOLATIONS_TO_BAN` | `10` | consecutive duration violations before a ban |\n| `GUARD_FOUNDATION_INPUT_MAX` | `7` | base-list messages per cart |\n| `GUARD_CLARIFY_PER_ITEM_MAX` | `5` | clarification messages per item (× item count) |\n| `GUARD_BAN_CACHE_TTL` | `1m` | in-memory ban cache, rebuildable from Postgres |\n| `AUTH_LOGIN_MAX_FAILS` | `7` | store-rejected login attempts before the pair is blocked; success resets |\n| `AUTH_LOGIN_BLOCK_FOR` | `4h` | how long a tripped login block lasts |\n| `NOTES_MAX_PENDING` | `15` | pending notes per user |\n| `PAYWALL_ENABLED` | `false` | enforcement; counting always runs |\n| `PAYWALL_FREE_LIFETIME_ORDERS` | `2` | free orders per account, lifetime |\n| `PAYWALL_BASIC_ORDERS` / `PAYWALL_PLUS_ORDERS` | `5` / `15` | monthly quotas |\n| `PAYWALL_RESET_BOUNDARY` | `calendar` | quota window (recorded decision: calendar month) |\n| `RETENTION_INTERVAL` | `24h` | housekeeping ticker |\n| `RETENTION_EVENTS_KEEP` | `6 months` | audit-log retention |\n| `RETENTION_SESSION_IDLE` | `6h` | idle sessions marked abandoned |\n| `RETENTION_GROUPS_KEEP` | `3 months` | groups the bot was kicked from are deleted after this |\n| `CLARIFY_PHOTOS` | `true` | show product photos above the \"which one?\" question |\n| `PROMO_VIDEO_URL` | S3 promo URL | welcome video sent once per user on /start; `{lang}` is replaced with the reply language; empty disables |\n| `KEEPALIVE_ENABLED` | `true` | in-bot warming ticker; `false` when `bot keepalive` runs it |\n| `KEEPALIVE_INTERVAL` | `13m` | Alphamega warming cadence, base before jitter |\n| `KEEPALIVE_JITTER` | `0.2` | ± fraction spreading each next check |\n| `KEEPALIVE_TICK` | `2m` | how often the worker looks for due credentials |\n| `KEEPALIVE_MAX_FAILURES` | `3` | transient failures before a session is called expired |\n| `KEEPALIVE_CREDENTIAL_TTL` | `4380h` | delete credentials of users idle this long (6 months) |\n| `STORE_ALPHAMEGA_BREAKER_THRESHOLD` | `10` | consecutive storefront hiccups that stop all Alphamega traffic |\n| `STORE_ALPHAMEGA_BREAKER_COOLDOWN` | `1h` | how long the driver stays backed off |\n| `ADMIN_UI_ENABLED` / `ADMIN_UI_ADDR` / `ADMIN_UI_USER` / `ADMIN_UI_PAGE_SIZE` | `true` / `127.0.0.1:8081` / `admin` / `50` | audit UI |\n\n### Alphamega's storefront (Cloudflare challenge)\n\nAlphamega's storefront answers `403` with a Cloudflare managed challenge to\nanything it does not take for a browser, and a harvested `cf_clearance` replayed\nfrom a stock Go client fails too — the TLS handshake is fingerprinted as well\n(`internal/stores/alphamega/RECON-auth.md`).\n\nThis used to be answered with a FlareSolverr sidecar driving a real Chromium. It\nis now answered in-process by [`imroc/req`](https://github.com/imroc/req):\n`ImpersonateChrome()` reproduces Chrome's ClientHello (via uTLS), its HTTP/2\nSETTINGS frame and connection flow, its header order, and its WebKit-shaped\nmultipart boundary. No container, no Chromium, no 640 MB of RAM — see\n`internal/stores/alphamega/client.go`.\n\n**One cart fill uses one session.** A session is a cloned client with its own\ncookie jar: the first navigation picks up the store's session cookies, every cart\nline is posted through that same jar — the cart is server state keyed to it — and\nthe jar is dropped when the fill ends. Nothing has to be torn down on a remote\nservice any more, so a cancelled fill leaks nothing.\n\nThe client is built with `DevMode()` and `EnableDumpAllWithoutResponseBody()`,\nwhich prints every request — **including the login form bodies, which carry the\nphone number and the SMS code**. That is a debugging posture: drop `DevMode()`\n(or chain `DisableDumpAll()`) in `newClient()` before running this where the\nlogs are kept.\n\nTwo knobs still come from the shared HTTP config: `PROXY_ALPHAMEGA` and\n`HTTP_TIMEOUT`. `HTTP_USER_AGENT` deliberately does **not** — the User-Agent is\npart of the impersonation and has to match the fingerprint.\n\n### Sentry (errors + tracing)\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `SENTRY_DSN` | empty | **empty disables the SDK entirely** — no account needed to run the bot |\n| `SENTRY_ENVIRONMENT` | `APP_ENV` | environment tag |\n| `SENTRY_RELEASE` | build stamp | overrides the release baked in by `task build` / `task up` |\n| `SENTRY_TRACES_SAMPLE_RATE` | `1.0` | share of transactions kept; a family bot sees a handful a day |\n| `SENTRY_DEBUG` | `false` | print the SDK's own diagnostics when events do not arrive |\n\nWhat is instrumented: one transaction per Telegram update (named by command,\ncallback prefix or message kind — never by message content), one per admin-UI\nrequest, and one per scheduled job (`catalog.sync`, `retention.sweep`,\n`auth.keepalive`). Handler errors, swallowed handler panics and ticker panics\nare captured. Events carry the Telegram **user id**, `trace_id` and `chat_id`,\nso an issue lines up with the admin-UI timeline for the same session (§8) —\nnever usernames, message text or credentials: automatic PII collection is off\nand `internal/telemetry` re-applies the audit redaction rules to every outgoing\nevent (§8 rule 1, §11).\n\n## Backups\n\n`task backup` (`docker compose --profile tools run --rm backup`) writes\n`cartbot-YYYYMMDD.dump` into the backup folder covered by Cloud Sync → GCS.\nThe voice archive is **deliberately excluded** from backups — it is debug\nmaterial and the most sensitive artifact in the system (§9). The age key must\nlive outside the backed-up folder, or the encryption is pointless.\n\n## Development\n\n```sh\ntask           # list every task\ntask lint      # gofmt + go vet + go test (unit only)\ntask build     # binary into bin/ (skipped when nothing changed)\n```\n\n### Tests\n\nUnit tests need nothing. The integration and smoke tests run against real\nservices and skip themselves when the env vars are unset:\n\n```sh\ntask test:integration    # starts the throwaway services, then runs everything\ntask integration:down    # stop them again\n```\n\n`test:integration` depends on `integration:up`, which starts throwaway Postgres\nand Typesense containers and waits until each answers — so there is no blind\nsleep, and a second run reuses the containers that are already up. `task psql`\nopens a shell on the same test database.\n\nWhat the extra layers actually check:\n\n- `internal/db` — every query runs against a real Postgres: migrations are\n  idempotent, the hash/normalization skip path works, order counting only\n  starts at the first sync, the TTL sweep finds expired carts, the discount\n  percent constraint rejects arbitrary values.\n- `internal/config` — defaults, env overrides, and the conditional rules a\n  struct tag cannot express (admin password, voice bounds, scrape time).\n- `internal/i18n` — every catalog complete, format verbs identical across\n  languages, detection and the resolution order.\n- `internal/search` — real Typesense: collection bootstrap, store and\n  availability filters, typo tolerance, Greek titles, `pinned_hits` ordering,\n  upsert semantics.\n- `cmd/bot` — `TestGraphResolves` validates the Fx graph without running\n  constructors; `TestApplicationStartsAndStops` boots the entire application\n  (migrations, search bootstrap, poller, tickers, admin UI) against a stubbed\n  Telegram API and shuts it down cleanly.\n\nDesign rules worth repeating before changing code:\n\n- All outbound HTTP goes through `internal/httpclient`; no component builds its\n  own `*http.Client`.\n- Prompts are code: templates live in `internal/llm/prompts/`, carry\n  `PromptVersion`, and the version lands in every `llm.call` audit event.\n- Redaction happens inside `audit.Emit`, never at call sites.\n- Interfaces at the seams (`Repo`, `Indexer`, `MessageBus`, `stores.Client`) so\n  the NATS swap in §10 does not touch consumers.\n- No LLM frameworks, no message broker yet, no object storage, no Redis, no\n  internet-exposed listener.\n",
+          "binary": false
+        },
+        "attributes": {
+
+        },
+        "_mime_type": {
+          "extension": "md",
+          "content_type": "text/markdown",
+          "encoding": "quoted-printable"
+        },
+        "async_data": {
+          "state": "fulfilled",
+          "source": null,
+          "value": "# Grocery Cart Bot\n\nA Telegram text/voice bot that turns a fuzzy shopping list (\"i need potato,\nmeat, eggs, cheese\") into a filled cart in a Cyprus supermarket account\n(Alphamega, Alion). The user finalizes and pays on the store site — the bot\nnever touches checkout or payment endpoints.\n\nArchitecture, constraints and decisions live in [AGENTS.md](AGENTS.md). This\nfile covers running the thing.\n\n## Status\n\n| Build-order step (§13) | State |\n|---|---|\n| 0. Store recon (DevTools capture) | **not done** — cannot be automated; see [Store adapters](#store-adapters) |\n| 1. Catalog pipeline (scrape → Postgres → Typesense) | implemented, driven by the fixture catalog until recon lands |\n| 2. Text bot: parse → match → clarify → cart | implemented |\n| 3. `authmanager` + `cartfiller` | implemented against the adapter interface; endpoints pending recon |\n| 4. Voice input + voice archive | implemented |\n| 5. Admin web UI (sessions, trace timeline, audio) | implemented |\n| 6. Purchase-history personalization | implemented (order-history import needs the recon endpoint) |\n| 7. Abuse protection (§12) | implemented |\n| 8. Second store, cart edit commands, OOS feedback | implemented (Alion behind `STORE_ALION_ENABLED`) |\n| 9. Group chat mode, paywall infrastructure | implemented, `PAYWALL_ENABLED=false` |\n| 10. Notes / \"notetake\" | implemented |\n| Multilingual replies (ru / uk / en / el) | implemented |\n| NATS, Mini App, embeddings | not started (stage 2/3, by design) |\n\n## Layout\n\n```\ncmd/bot            composition root (Fx modules, lifecycle)\ninternal/config    env parsing (caarlos0/env + godotenv), one Config struct\ninternal/i18n      reply languages, detection, message catalogs\ninternal/httpclient single outbound client factory (per-destination proxy)\ninternal/logging   slog + trace_id on every line\ninternal/db        Postgres (pgx), goose migrations (one file per table), repositories\ninternal/audit     append-only event log, redaction at the door\ninternal/llm       thin OpenRouter wrapper, versioned prompts in embed.FS\ninternal/voice     STT (Groq or Deepgram, one env switch) + voice archive (write/prune)\ninternal/search    thin Typesense client\ninternal/catalog   scrape → hash → upsert → index, offline normalization\ninternal/stores    Client contract only; one hand-written driver per store\n                   (stores/alphamega, stores/alion) + stores/dryrun\ninternal/authmanager  login flows, age-encrypted credentials, keepalive\ninternal/matcher   history → Typesense → batched LLM ranking\ninternal/cartfiller  paced add-to-cart, order lifecycle, OOS signals\ninternal/guard     strikes, quotas, voice guard, ban ladder\ninternal/billing   paywall, quotas, discounts\ninternal/dialog    Telegram handlers, sessions, inline keyboards\ninternal/retention daily housekeeping (events, voice, carts, sessions)\ninternal/adminui   LAN-only audit UI (net/http + html/template)\n```\n\n## Running\n\nTasks are run with [Task](https://taskfile.dev) (`brew install go-task`);\n`task` on its own lists them.\n\n```sh\ncp .env.example .env      # then fill it in\ntask keygen               # credential encryption key → CREDENTIALS_AGE_IDENTITY\ntask up                   # docker compose: bot + postgres + typesense\ntask logs\n```\n\nLocally, without Docker (`.env` is picked up automatically):\n\n```sh\ntask test && task run\n```\n\n### Catalog sync by hand\n\nThe catalog syncs itself once a day (`CATALOG_SCRAPE_AT`), but a first fill or a\nre-run after a scraper fix should not have to wait for the tick. Two ways in,\nboth going through the same runner, which refuses to run two passes at once:\n\n```sh\ntask sync                 # every enabled store, then exit\ntask sync -- alion        # one store\ndocker compose run --rm bot sync   # same, against the running stack's services\n```\n\nThe `sync` subcommand boots only the catalog half of the graph — no Telegram\npoller (a second long poll would steal the bot's updates), no admin UI, no\ntickers — runs one pass in the foreground, prints per-store counts and exits\nnon-zero if any store failed. The admin UI's **catalog** page has the same\ntrigger as a button, and runs inside the live process, so it reuses the browser\nsessions that are already warm; prefer it while the bot is up.\n\n### Rebuilding the search index\n\n`sync` skips a product whose content hash has not moved (§4) — which is exactly\nwrong when the *index*, not the catalog, is what went missing. A database filled\nby hand, restored from a dump, or left behind by a wiped Typesense volume has\nhashes that all say \"nothing to do\" while Typesense says nothing at all. The\n`reindex` subcommand ignores hashes and scrapers entirely and pushes every row\nin `products` straight into the index:\n\n```sh\ntask reindex                      # every store, upsert into the live collection\ntask reindex -- alion             # one store\ntask reindex -- --recreate        # drop the collection first, then refill\ndocker compose run --rm bot reindex\n```\n\nThe default is upsert-only, so it is safe to run while the bot is serving —\ndocuments are replaced in place. `--recreate` deletes the collection before\nrefilling, which is the only way to evict a document whose product no longer\nexists in Postgres; **the index is empty until the refill lands**, so stop the\nbot for it. Because the drop takes every store's documents with it, `--recreate`\nrefuses a store argument rather than silently emptying the others.\n\nRows are read in id-ordered pages and shipped in bulk imports, so the rebuild\ncosts a few MB whatever the catalog size (§2). The command exits non-zero if any\nleg failed.\n\nMigrations run automatically at start (`POSTGRES_MIGRATE_ON_RUN=true`). They are\n[goose](https://github.com/pressly/goose) files embedded in the binary, one per\ntable under `internal/db/migrations/`, each with an `Up` and a `Down` block. To\nadd a table, add `000NN_create_<table>.sql`; never edit an applied file.\n\nConfiguration is parsed with [caarlos0/env](https://github.com/caarlos0/env) from\nstruct tags, and a local `.env` is loaded automatically by\n[godotenv](https://github.com/joho/godotenv) when present — so a local run needs\nno `export`. In Docker the environment is injected directly and no `.env` is\nneeded.\n\n### Shopping both stores at once\n\nThe first question of an order is which supermarket to fill, and the answer may\nbe **both**. The bot then searches both catalogs in one query, shows candidates\nlabelled with their store and price side by side, and each pick lands in that\nstore's cart:\n\n```\nWhich one for \"milk\"?\n\n1. Alphamega · Lanitis Fresh Milk 1L — €1.45\n2. Alion · Lanitis Fresh Milk 1L — €1.39\n3. Alphamega · Charalambides Milk 1L — €1.50\n4. Alion · Pittas Milk 1L — €1.30\n```\n\nWhen the same product turns up in both stores the bot does not ask — it takes\nthe cheaper one. \"Same product\" means the same brand and the same package size;\nanything less certain becomes a question.\n\n**A cross-store order is two carts and two checkouts**, so it is also two\ndelivery fees. That is why \"both\" is asked per order rather than set once. If\nevery pick happens to come from one store, only that store gets a cart, a login\nprompt and a link — the other one is never mentioned again.\n\nThe printed cart stays a single numbered list across both stores, so \"убери 2\"\nand \"2 x 3\" work exactly as before. `/store` reopens the picker at any time:\nadding a store mid-list is always allowed, dropping one is refused while its\nlines are still in the cart.\n\nQuota-wise one list is one order however many stores it filled. Sync limits stay\nper store, and a store that is down or not yet connected fails only its own half\n— the other store still fills.\n\n### Connecting happens when you sync\n\nYou do not have to connect a store before building a list. Tap **Sync** and, if\nthe bot has no usable login for a store in the order, it asks for it right there\n— phone and SMS code for Alphamega, e-mail and password for Alion — and fills\nthe cart as soon as you answer. No `/connect`, no finding the cart again, no\nsecond tap. An expired session takes the same path.\n\nIf the order spans both stores and neither is connected, it asks for one at a\ntime and syncs once at the end. If a login fails, the carts are left exactly as\nthey were and tapping Sync again starts over.\n\nTwo limits worth knowing:\n\n- **Logins only happen in a private chat** (a group would show your credentials\n  to everyone in it). Syncing from a family group when a store still needs\n  connecting tells you to connect in a DM first; the cart is kept.\n- **A store the bot has given up on is not asked about.** If Alphamega is\n  returning errors, the bot will not ask for an SMS code it cannot use — it\n  reports the outage and leaves the cart alone.\n\n### Session keepalive\n\nAlphamega drops a session **20 minutes after its last request**, and the whole\nlogin dies with it — there is no password for that store, so the only way back\nis a fresh SMS relayed by the user. Left alone, every order would start with\nthat. The bot therefore warms each stored Alphamega session about every 13\nminutes (jittered) and writes the rotated cookie jar back. Alion is never\nwarmed: it holds the password and logs back in on its own.\n\nNormally this runs inside the bot and needs nothing from you. The subcommand is\nfor server work:\n\n```sh\nbot keepalive                  # run the worker in the foreground until stopped\nbot keepalive --once           # one pass over what is due now, then exit\nbot keepalive --once --force   # ignore the schedule: resolve every live session\ndocker compose run --rm bot keepalive --once --force\n```\n\n`--once --force` is the one to reach for after downtime: it visits every stored\nsession in a single pass instead of waiting for the schedule to release them a\nfew at a time, and marks the ones that did not survive so users get a reconnect\nprompt rather than a failure mid-cart. It is safe to run while the bot is up —\na Postgres advisory lock lets only one pass work at a time, and the other simply\nreports that it did nothing. (Two passes at once would be actively harmful: the\nstore rotates the session cookie on every request, so the loser of the race\nwould write back a stale key and kill the session both were keeping.)\n\nTo run warming as its own process, set `KEEPALIVE_ENABLED=false` for the bot and\nrun `bot keepalive` alongside it. It must reach the same Postgres — the\ncredentials and the age key are what the work needs, so this is a second process\non the same host, not a second host.\n\nA session that could not be kept alive is marked disconnected in `credentials`\n(`needs_reauth`, with `expired_at`), which the dialog turns into a \"use /connect\nto reconnect\" prompt at the start of the next conversation. Credentials of users\nwho have not touched the bot in six months are deleted outright.\n\nIf Alphamega itself is down, the driver notices — ten consecutive storefront\nerror pages stop all Alphamega traffic for an hour — and the keepalive pass does\nnothing at all rather than marking everyone disconnected over an outage. Users\nwho try to sync during that hour are told the store is not responding.\n\n### Telegram setup\n\n1. Create the bot with **@BotFather**, copy the token into `TELEGRAM_TOKEN`.\n2. For family group chats: **disable privacy mode**\n   (`/setprivacy` → *Disable*). Without this the bot only sees commands and\n   mentions, and the \"wife dictates directly in the group\" flow does not work\n   (§5c).\n3. Account connection (SMS codes, passwords) happens **only in the private\n   chat** with the bot, never in a group.\n\n### Languages\n\nThe bot replies in **Russian, Ukrainian, English or Greek**, picked\nautomatically — nothing to configure and nothing for the user to do. The\nlanguage is resolved per message, most explicit signal first:\n\n1. the language the user picked with `/language` (stored on the user row);\n2. **the Telegram profile locale** (`language_code`) — the automatic default,\n   and the only language signal Telegram exposes about a user;\n3. the language of the message itself, for the profiles that carry no locale or\n   one the bot does not speak (a German client writing a Russian list); voice\n   messages are judged by their transcript;\n4. English.\n\nDetection is script-based: Greek, Cyrillic or Latin, with Ukrainian told apart\nfrom Russian by their distinctive letters (`і ї є ґ` vs `ы ъ э`) so the shared\nCyrillic core never decides on its own.\n\nIn a group chat the owner's `/language` choice applies to everyone; without one,\neach member is answered in their own profile language (§5c).\n\n`language_code` is stored on the user row and shown in the admin UI, so it is\nvisible why a given user is being answered in a given language. It is refreshed\non every message but never overwrites an explicit `/language` choice.\n\n**Stores are a separate matter.** A store publishes its catalog in one or two\nlanguages — both Alphamega and Alion publish Greek and English — and catalog\ndata is never translated (§6): candidate buttons always show `name_raw` exactly\nas the store lists it. When the store publishes nothing in the user's language,\nthe bot appends a readable hint after the raw title (the store's English title if\nthere is one, otherwise the derived `product_type`). A store's languages are\ndeclared by its driver (`Languages()`) and mirrored in the `stores.languages`\ncolumn.\n\nAdding a language means adding one entry to `catalogs` in\n`internal/i18n/messages.go`; `TestCatalogsAreComplete` and\n`TestFormatVerbsMatchAcrossLanguages` fail until it is complete and consistent.\n\n### Admin UI\n\n`http://<nas-lan-ip>:8081`, HTTP Basic Auth (`ADMIN_UI_USER` /\n`ADMIN_UI_PASSWORD`). Session list → trace timeline → inline audio player,\nplus strikes/bans (with manual unban), discount grant/revoke, and a catalog\npage with product counts, the last sync's per-store numbers and a sync-now\nbutton (all stores or one).\n\n**Never port-forward, tunnel or reverse-proxy this listener** — it is the one\nsanctioned HTTP server and it stays on the LAN (§2).\n\n## Store adapters\n\nStep 0 of the build order is a DevTools capture of each store's real traffic;\nit decides whether the adapters are HTTP clients or browser automation. It\ncannot be done from a repo, so both stores ship in **dry-run mode**:\n\n- `STORE_*_MODE=dryrun` (default) — no outbound calls at all. Logins succeed,\n  add-to-cart is recorded in memory, and a small built-in fixture catalog\n  (~22 products, Greek + English titles) flows through the real scrape →\n  normalize → index → match → clarify → fill path. This is for local\n  verification only; it proves the pipeline, never the integration.\n- `STORE_*_MODE=api` — the real driver for that store.\n\n**There is no shared API client.** `internal/stores` holds only the `Client`\ninterface; each store is a hand-written driver in its own package\n(`internal/stores/alphamega`, `internal/stores/alion`) with its own endpoints,\nits own request shapes and its own recon notes. Stores have nothing in common\nbelow the interface — Alphamega reads a hosted search index and posts HTML\nforms, Alion serves HTML fragments over a stateful PHP session — and an\nabstraction spanning both only moved the differences into configuration.\n\nAdding a store is: write a driver package implementing `stores.Client`, expose\nan `fx.Module` that registers it into the `\"stores\"` value group, and add one\nline to `cmd/bot/main.go`. Endpoints belong in the driver, not in config.\n\nRules that must survive the recon: API before HTML before browser automation;\nhuman-like pacing on every authenticated action; **no checkout or payment\nendpoint may ever be added** (§11).\n\nGolden-file tests for adapters (recorded real responses, credentials scrubbed)\ngo next to the spec once traffic exists.\n\n## Environment variables\n\n### Required\n\n| Variable | Meaning |\n|---|---|\n| `TELEGRAM_TOKEN` | BotFather token |\n| `POSTGRES_DSN` | `postgres://user:pass@host:5432/db?sslmode=disable` |\n| `CREDENTIALS_AGE_IDENTITY` | age X25519 secret key for credentials at rest; never stored beside the ciphertext |\n| `ADMIN_UI_PASSWORD` | Basic-auth password (required when the admin UI is enabled) |\n\n### General\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `APP_ENV` | `dev` | `dev` = text logs, anything else = JSON |\n| `LOG_LEVEL` | `info` | slog level |\n| `HTTP_USER_AGENT` | desktop Chrome UA | applied to every outbound request |\n| `HTTP_TIMEOUT` | `30s` | default per-destination timeout |\n| `PROXY_TELEGRAM`, `PROXY_OPENROUTER`, `PROXY_GROQ`, `PROXY_DEEPGRAM`, `PROXY_TYPESENSE`, `PROXY_ALPHAMEGA`, `PROXY_ALION` | empty | per-destination proxy URL; empty = direct |\n\n### Telegram / Postgres / Typesense\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `TELEGRAM_POLL_TIMEOUT` | `10s` | long-poll timeout |\n| `TELEGRAM_ADMIN_IDS` | empty | comma-separated Telegram ids of admins |\n| `TELEGRAM_API_URL` | empty | Bot API endpoint override; only the startup smoke test sets it |\n| `TELEGRAM_SUPPORT_BOT` | empty | username of the support bot advertised in `/start`; empty hides the line |\n\nThere is no variable for the reply language: it is per user, resolved per message\nand changed with `/language`.\n| `POSTGRES_MAX_CONNS` / `POSTGRES_MIN_CONNS` | `8` / `1` | pool size |\n| `POSTGRES_MIGRATE_ON_RUN` | `true` | apply embedded migrations at start |\n| `TYPESENSE_URL` | `http://typesense:8108` | search endpoint |\n| `TYPESENSE_API_KEY` | empty | search API key |\n| `TYPESENSE_COLLECTION` | `products` | collection name |\n| `TYPESENSE_TIMEOUT` | `5s` | search timeout |\n\n### LLM routing (§7)\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | gateway |\n| `OPENROUTER_API_KEY` | empty | gateway key |\n| `OPENROUTER_REFERER`, `OPENROUTER_TITLE` | repo URL / `grocery-cart-bot` | attribution headers |\n| `LLM_TIMEOUT` | `45s` | per-call timeout |\n| `LLM_PARSE_MODEL`, `LLM_PARSE_FALLBACKS` | Gemini Flash, Haiku | list parsing (interactive) |\n| `LLM_RANK_MODEL`, `LLM_RANK_FALLBACKS` | same tier | candidate ranking, one batched call per cart |\n| `LLM_ATTRIBUTES_MODEL`, `LLM_ATTRIBUTES_FALLBACKS` | same tier | the \"which milk?\" question for ambiguous items, one batched call per cart |\n| `LLM_CLARIFY_MODEL`, `LLM_CLARIFY_FALLBACKS` | Ministral 8B | clarification resolution; only for replies the deterministic choice parser cannot read |\n| `LLM_NORMALIZE_MODEL` | Gemini Flash Lite | offline catalog normalization |\n| `LLM_*_MAX_TOKENS`, `LLM_*_TEMPERATURE` | see `config.go` | per-tier overrides |\n\nFallback arrays are sent to OpenRouter as the server-side `models` array. Never\nput free-tier models on the interactive path.\n\n### Voice (§9, §12)\n\nSpeech to text has two interchangeable backends behind one interface\n(`voice.Transcriber`); `VOICE_STT_PROVIDER` picks which one is built. Only the\nselected one is constructed, so the other vendor's key may stay unset.\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `VOICE_STT_PROVIDER` | `groq` | `groq` or `deepgram`; case-insensitive, an unknown name fails at startup |\n| `GROQ_BASE_URL` / `GROQ_API_KEY` / `GROQ_STT_MODEL` | Groq / empty / `whisper-large-v3-turbo` | speech to text |\n| `GROQ_TIMEOUT` | `60s` | STT timeout |\n| `DEEPGRAM_API_KEY` | empty | **required** when the provider is `deepgram` |\n| `DEEPGRAM_STT_MODEL` | `nova-3` | Deepgram model id; only nova-3 understands `multi` |\n| `DEEPGRAM_STT_LANGUAGE` | `multi` | language code, or `multi` for the multilingual mode |\n| `DEEPGRAM_HOST` | empty | endpoint override (self-hosted); empty = the hosted API |\n| `DEEPGRAM_TIMEOUT` | `60s` | STT timeout |\n| `VOICE_MAX_SEC` / `VOICE_MIN_SEC` | `90` / `1` | duration guard, checked **before** download |\n| `VOICE_STORE_ENABLED` | `true` | archive recordings (transcription is unaffected) |\n| `VOICE_ARCHIVE_DIR` | `/data/voice` | archive root, `YYYY/MM/<trace>_<msg>.ogg` |\n| `VOICE_RETENTION_DAYS` | `90` | whole-month folders older than this are deleted, flag or not |\n\n### Catalog, cart, guards, paywall\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `CATALOG_ENABLED` | `true` | run the daily sync |\n| `CATALOG_SCRAPE_AT` | `04:30` | local time, HH:MM |\n| `CATALOG_REQUEST_DELAY` | `400ms` | pacing between catalog requests |\n| `CATALOG_NORMALIZE_BATCH` | `40` | products per offline normalization call |\n| `CART_MAX_ITEMS` | `100` | hard cart cap (product limit, no strike) |\n| `CART_MAX_SYNCS` | `5` | syncs per order; store-side failures do not consume one |\n| `CART_TTL` | `12h` | after the first sync an order becomes history |\n| `CART_IDLE_TIMEOUT` | `6h` | never-synced carts are abandoned |\n| `CART_FILL_MIN_DELAY` / `CART_FILL_MAX_DELAY` | `900ms` / `2500ms` | human-like pacing while filling |\n| `GUARD_STRIKES_TO_BAN` | `5` | off-topic strikes before a ban |\n| `GUARD_CLEAN_STREAK_TO_RESET` | `4` | accepted messages in a row that clear the off-topic strikes (`0` disables) |\n| `GUARD_VOICE_VIOLATIONS_TO_BAN` | `10` | consecutive duration violations before a ban |\n| `GUARD_FOUNDATION_INPUT_MAX` | `7` | base-list messages per cart |\n| `GUARD_CLARIFY_PER_ITEM_MAX` | `5` | clarification messages per item (× item count) |\n| `GUARD_BAN_CACHE_TTL` | `1m` | in-memory ban cache, rebuildable from Postgres |\n| `AUTH_LOGIN_MAX_FAILS` | `7` | store-rejected login attempts before the pair is blocked; success resets |\n| `AUTH_LOGIN_BLOCK_FOR` | `4h` | how long a tripped login block lasts |\n| `NOTES_MAX_PENDING` | `15` | pending notes per user |\n| `PAYWALL_ENABLED` | `false` | enforcement; counting always runs |\n| `PAYWALL_FREE_LIFETIME_ORDERS` | `2` | free orders per account, lifetime |\n| `PAYWALL_BASIC_ORDERS` / `PAYWALL_PLUS_ORDERS` | `5` / `15` | monthly quotas |\n| `PAYWALL_RESET_BOUNDARY` | `calendar` | quota window (recorded decision: calendar month) |\n| `RETENTION_INTERVAL` | `24h` | housekeeping ticker |\n| `RETENTION_EVENTS_KEEP` | `6 months` | audit-log retention |\n| `RETENTION_SESSION_IDLE` | `6h` | idle sessions marked abandoned |\n| `RETENTION_GROUPS_KEEP` | `3 months` | groups the bot was kicked from are deleted after this |\n| `CLARIFY_PHOTOS` | `true` | show product photos above the \"which one?\" question |\n| `PROMO_VIDEO_URL` | S3 promo URL | welcome video sent once per user on /start; `{lang}` is replaced with the reply language; empty disables |\n| `KEEPALIVE_ENABLED` | `true` | in-bot warming ticker; `false` when `bot keepalive` runs it |\n| `KEEPALIVE_INTERVAL` | `13m` | Alphamega warming cadence, base before jitter |\n| `KEEPALIVE_JITTER` | `0.2` | ± fraction spreading each next check |\n| `KEEPALIVE_TICK` | `2m` | how often the worker looks for due credentials |\n| `KEEPALIVE_MAX_FAILURES` | `3` | transient failures before a session is called expired |\n| `KEEPALIVE_CREDENTIAL_TTL` | `4380h` | delete credentials of users idle this long (6 months) |\n| `STORE_ALPHAMEGA_BREAKER_THRESHOLD` | `10` | consecutive storefront hiccups that stop all Alphamega traffic |\n| `STORE_ALPHAMEGA_BREAKER_COOLDOWN` | `1h` | how long the driver stays backed off |\n| `ADMIN_UI_ENABLED` / `ADMIN_UI_ADDR` / `ADMIN_UI_USER` / `ADMIN_UI_PAGE_SIZE` | `true` / `127.0.0.1:8081` / `admin` / `50` | audit UI |\n\n### Alphamega's storefront (Cloudflare challenge)\n\nAlphamega's storefront answers `403` with a Cloudflare managed challenge to\nanything it does not take for a browser, and a harvested `cf_clearance` replayed\nfrom a stock Go client fails too — the TLS handshake is fingerprinted as well\n(`internal/stores/alphamega/RECON-auth.md`).\n\nThis used to be answered with a FlareSolverr sidecar driving a real Chromium. It\nis now answered in-process by [`imroc/req`](https://github.com/imroc/req):\n`ImpersonateChrome()` reproduces Chrome's ClientHello (via uTLS), its HTTP/2\nSETTINGS frame and connection flow, its header order, and its WebKit-shaped\nmultipart boundary. No container, no Chromium, no 640 MB of RAM — see\n`internal/stores/alphamega/client.go`.\n\n**One cart fill uses one session.** A session is a cloned client with its own\ncookie jar: the first navigation picks up the store's session cookies, every cart\nline is posted through that same jar — the cart is server state keyed to it — and\nthe jar is dropped when the fill ends. Nothing has to be torn down on a remote\nservice any more, so a cancelled fill leaks nothing.\n\nThe client is built with `DevMode()` and `EnableDumpAllWithoutResponseBody()`,\nwhich prints every request — **including the login form bodies, which carry the\nphone number and the SMS code**. That is a debugging posture: drop `DevMode()`\n(or chain `DisableDumpAll()`) in `newClient()` before running this where the\nlogs are kept.\n\nTwo knobs still come from the shared HTTP config: `PROXY_ALPHAMEGA` and\n`HTTP_TIMEOUT`. `HTTP_USER_AGENT` deliberately does **not** — the User-Agent is\npart of the impersonation and has to match the fingerprint.\n\n### Sentry (errors + tracing)\n\n| Variable | Default | Meaning |\n|---|---|---|\n| `SENTRY_DSN` | empty | **empty disables the SDK entirely** — no account needed to run the bot |\n| `SENTRY_ENVIRONMENT` | `APP_ENV` | environment tag |\n| `SENTRY_RELEASE` | build stamp | overrides the release baked in by `task build` / `task up` |\n| `SENTRY_TRACES_SAMPLE_RATE` | `1.0` | share of transactions kept; a family bot sees a handful a day |\n| `SENTRY_DEBUG` | `false` | print the SDK's own diagnostics when events do not arrive |\n\nWhat is instrumented: one transaction per Telegram update (named by command,\ncallback prefix or message kind — never by message content), one per admin-UI\nrequest, and one per scheduled job (`catalog.sync`, `retention.sweep`,\n`auth.keepalive`). Handler errors, swallowed handler panics and ticker panics\nare captured. Events carry the Telegram **user id**, `trace_id` and `chat_id`,\nso an issue lines up with the admin-UI timeline for the same session (§8) —\nnever usernames, message text or credentials: automatic PII collection is off\nand `internal/telemetry` re-applies the audit redaction rules to every outgoing\nevent (§8 rule 1, §11).\n\n## Backups\n\n`task backup` (`docker compose --profile tools run --rm backup`) writes\n`cartbot-YYYYMMDD.dump` into the backup folder covered by Cloud Sync → GCS.\nThe voice archive is **deliberately excluded** from backups — it is debug\nmaterial and the most sensitive artifact in the system (§9). The age key must\nlive outside the backed-up folder, or the encryption is pointless.\n\n## Development\n\n```sh\ntask           # list every task\ntask lint      # gofmt + go vet + go test (unit only)\ntask build     # binary into bin/ (skipped when nothing changed)\n```\n\n### Tests\n\nUnit tests need nothing. The integration and smoke tests run against real\nservices and skip themselves when the env vars are unset:\n\n```sh\ntask test:integration    # starts the throwaway services, then runs everything\ntask integration:down    # stop them again\n```\n\n`test:integration` depends on `integration:up`, which starts throwaway Postgres\nand Typesense containers and waits until each answers — so there is no blind\nsleep, and a second run reuses the containers that are already up. `task psql`\nopens a shell on the same test database.\n\nWhat the extra layers actually check:\n\n- `internal/db` — every query runs against a real Postgres: migrations are\n  idempotent, the hash/normalization skip path works, order counting only\n  starts at the first sync, the TTL sweep finds expired carts, the discount\n  percent constraint rejects arbitrary values.\n- `internal/config` — defaults, env overrides, and the conditional rules a\n  struct tag cannot express (admin password, voice bounds, scrape time).\n- `internal/i18n` — every catalog complete, format verbs identical across\n  languages, detection and the resolution order.\n- `internal/search` — real Typesense: collection bootstrap, store and\n  availability filters, typo tolerance, Greek titles, `pinned_hits` ordering,\n  upsert semantics.\n- `cmd/bot` — `TestGraphResolves` validates the Fx graph without running\n  constructors; `TestApplicationStartsAndStops` boots the entire application\n  (migrations, search bootstrap, poller, tickers, admin UI) against a stubbed\n  Telegram API and shuts it down cleanly.\n\nDesign rules worth repeating before changing code:\n\n- All outbound HTTP goes through `internal/httpclient`; no component builds its\n  own `*http.Client`.\n- Prompts are code: templates live in `internal/llm/prompts/`, carry\n  `PromptVersion`, and the version lands in every `llm.call` audit event.\n- Redaction happens inside `audit.Emit`, never at call sites.\n- Interfaces at the seams (`Repo`, `Indexer`, `MessageBus`, `stores.Client`) so\n  the NATS swap in §10 does not touch consumers.\n- No LLM frameworks, no message broker yet, no object storage, no Redis, no\n  internet-exposed listener.\n"
+        },
+        "detect_encoding": {
+          "encoding": "UTF-8",
+          "ruby_encoding": "UTF-8",
+          "confidence": 100
+        },
+        "encoding": "UTF-8",
+        "git_lfs_blob": null,
+        "ruby_encoding": "UTF-8",
+        "encoded_newlines_re": "(?-mix:\\r\\n|\\r|\\n)",
+        "language": {
+          "name": "Markdown",
+          "fs_name": null,
+          "type": "prose",
+          "types": [
+            "data",
+            "markup",
+            "programming",
+            "prose"
+          ],
+          "color": "#083fa1",
+          "aliases": [
+            "markdown",
+            "md",
+            "pandoc"
+          ],
+          "tm_scope": "text.md",
+          "ace_mode": "markdown",
+          "codemirror_mode": "gfm",
+          "codemirror_mime_type": "text/x-gfm",
+          "wrap": true,
+          "language_id": 222,
+          "extensions": [
+            ".md",
+            ".livemd",
+            ".markdown",
+            ".mdown",
+            ".mdwn",
+            ".mkd",
+            ".mkdn",
+            ".mkdown",
+            ".ronn",
+            ".scd",
+            ".workbook"
+          ],
+          "interpreters": [
+
+          ],
+          "filenames": [
+            "contents.lr"
+          ],
+          "popular": false,
+          "group_name": "Markdown"
+        },
+        "_formatted": true
+      },
+      "manifest": "",
+      "html_url": "https://github.com/users/example/packages/container/test-app/1138150764",
+      "target_commitish": "main",
+      "target_oid": "cf94a424ec3c42d09dca2226a476e9f5e636ba9f",
+      "created_at": "0001-01-01T00:00:00Z",
+      "updated_at": "0001-01-01T00:00:00Z",
+      "metadata": [
+
+      ],
+      "container_metadata": {
+        "tag": {
+          "name": "1.0.12",
+          "digest": "sha256:6246fec14561cb87e2939403786484e269da365adba0f52e27e1e7401cef3837"
+        },
+        "labels": {
+          "description": "",
+          "source": "",
+          "revision": "",
+          "image_url": "",
+          "licenses": "",
+          "all_labels": {
+
+          }
+        },
+        "manifest": {
+          "digest": "sha256:6246fec14561cb87e2939403786484e269da365adba0f52e27e1e7401cef3837",
+          "media_type": "application/vnd.oci.image.manifest.v1+json",
+          "uri": "repositories/example/test-app/manifests/sha256:6246fec14561cb87e2939403786484e269da365adba0f52e27e1e7401cef3837",
+          "size": 1057,
+          "config": {
+            "digest": "sha256:72e3dc719eb9a84bf76c3ffbaeda08f10aadd666a16845d851fba4442f39dfa7",
+            "media_type": "application/vnd.oci.image.config.v1+json",
+            "size": 2779
+          },
+          "layers": [
+            {
+              "digest": "sha256:3ccc8feb56fe56f706b5814aaa7eee85762d02dc1e0492e953fc2172e4559ec2",
+              "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "size": 104783
+            },
+            {
+              "digest": "sha256:a35fb89f1ba9eb0438daccea2e87e8cc517e3dae3a7361cf107af179bd3f4e55",
+              "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "size": 151282
+            },
+            {
+              "digest": "sha256:6fffea3665ed115d9af1240759b7202909666031825f556844868b7e8aef15ab",
+              "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "size": 56350278
+            },
+            {
+              "digest": "sha256:49475220fd911d779d9f66ae5e77098a0e6eb18c99dc0d53a843d1b46e09a548",
+              "media_type": "application/vnd.oci.image.layer.v1.tar+gzip",
+              "size": 13886312
+            }
+          ]
+        }
+      },
+      "package_files": [
+
+      ],
+      "installation_command": "docker pull ghcr.io/example/test-app:1.0.12",
+      "package_url": "ghcr.io/example/test-app:1.0.12"
+    },
+    "registry": {
+      "about_url": "https://docs.github.com/packages/learn-github-packages/introduction-to-github-packages",
+      "name": "GitHub CONTAINER registry",
+      "type": "CONTAINER",
+      "url": "https://CONTAINER.pkg.github.com/example",
+      "vendor": "GitHub Inc"
+    }
+  },
+  "repository": {
+    "id": 1327120134,
+    "node_id": "R_kgDOTxo_Bg",
+    "name": "test-app",
+    "full_name": "example/test-app",
+    "private": true,
+    "owner": {
+      "login": "example",
+      "id": 6256227,
+      "node_id": "MDQ6VXNlcjYyNTYyMjc=",
+      "avatar_url": "https://avatars.githubusercontent.com/u/6256227?v=4",
+      "gravatar_id": "",
+      "url": "https://api.github.com/users/example",
+      "html_url": "https://github.com/example",
+      "followers_url": "https://api.github.com/users/example/followers",
+      "following_url": "https://api.github.com/users/example/following{/other_user}",
+      "gists_url": "https://api.github.com/users/example/gists{/gist_id}",
+      "starred_url": "https://api.github.com/users/example/starred{/owner}{/repo}",
+      "subscriptions_url": "https://api.github.com/users/example/subscriptions",
+      "organizations_url": "https://api.github.com/users/example/orgs",
+      "repos_url": "https://api.github.com/users/example/repos",
+      "events_url": "https://api.github.com/users/example/events{/privacy}",
+      "received_events_url": "https://api.github.com/users/example/received_events",
+      "type": "User",
+      "user_view_type": "public",
+      "site_admin": false
+    },
+    "html_url": "https://github.com/example/test-app",
+    "description": null,
+    "fork": false,
+    "url": "https://api.github.com/repos/example/test-app",
+    "forks_url": "https://api.github.com/repos/example/test-app/forks",
+    "keys_url": "https://api.github.com/repos/example/test-app/keys{/key_id}",
+    "collaborators_url": "https://api.github.com/repos/example/test-app/collaborators{/collaborator}",
+    "teams_url": "https://api.github.com/repos/example/test-app/teams",
+    "hooks_url": "https://api.github.com/repos/example/test-app/hooks",
+    "issue_events_url": "https://api.github.com/repos/example/test-app/issues/events{/number}",
+    "events_url": "https://api.github.com/repos/example/test-app/events",
+    "assignees_url": "https://api.github.com/repos/example/test-app/assignees{/user}",
+    "branches_url": "https://api.github.com/repos/example/test-app/branches{/branch}",
+    "tags_url": "https://api.github.com/repos/example/test-app/tags",
+    "blobs_url": "https://api.github.com/repos/example/test-app/git/blobs{/sha}",
+    "git_tags_url": "https://api.github.com/repos/example/test-app/git/tags{/sha}",
+    "git_refs_url": "https://api.github.com/repos/example/test-app/git/refs{/sha}",
+    "trees_url": "https://api.github.com/repos/example/test-app/git/trees{/sha}",
+    "statuses_url": "https://api.github.com/repos/example/test-app/statuses/{sha}",
+    "languages_url": "https://api.github.com/repos/example/test-app/languages",
+    "stargazers_url": "https://api.github.com/repos/example/test-app/stargazers",
+    "contributors_url": "https://api.github.com/repos/example/test-app/contributors",
+    "subscribers_url": "https://api.github.com/repos/example/test-app/subscribers",
+    "subscription_url": "https://api.github.com/repos/example/test-app/subscription",
+    "commits_url": "https://api.github.com/repos/example/test-app/commits{/sha}",
+    "git_commits_url": "https://api.github.com/repos/example/test-app/git/commits{/sha}",
+    "comments_url": "https://api.github.com/repos/example/test-app/comments{/number}",
+    "issue_comment_url": "https://api.github.com/repos/example/test-app/issues/comments{/number}",
+    "contents_url": "https://api.github.com/repos/example/test-app/contents/{+path}",
+    "compare_url": "https://api.github.com/repos/example/test-app/compare/{base}...{head}",
+    "merges_url": "https://api.github.com/repos/example/test-app/merges",
+    "archive_url": "https://api.github.com/repos/example/test-app/{archive_format}{/ref}",
+    "downloads_url": "https://api.github.com/repos/example/test-app/downloads",
+    "issues_url": "https://api.github.com/repos/example/test-app/issues{/number}",
+    "pulls_url": "https://api.github.com/repos/example/test-app/pulls{/number}",
+    "milestones_url": "https://api.github.com/repos/example/test-app/milestones{/number}",
+    "notifications_url": "https://api.github.com/repos/example/test-app/notifications{?since,all,participating}",
+    "labels_url": "https://api.github.com/repos/example/test-app/labels{/name}",
+    "releases_url": "https://api.github.com/repos/example/test-app/releases{/id}",
+    "deployments_url": "https://api.github.com/repos/example/test-app/deployments",
+    "created_at": "2026-08-07T20:11:56Z",
+    "updated_at": "2026-08-16T11:41:40Z",
+    "pushed_at": "2026-08-16T12:45:07Z",
+    "git_url": "git://github.com/example/test-app.git",
+    "ssh_url": "git@github.com:example/test-app.git",
+    "clone_url": "https://github.com/example/test-app.git",
+    "svn_url": "https://github.com/example/test-app",
+    "homepage": null,
+    "size": 1039,
+    "stargazers_count": 0,
+    "watchers_count": 0,
+    "language": "Go",
+    "has_issues": true,
+    "has_projects": true,
+    "has_downloads": false,
+    "has_wiki": false,
+    "has_pages": false,
+    "has_discussions": false,
+    "forks_count": 0,
+    "mirror_url": null,
+    "archived": false,
+    "disabled": false,
+    "open_issues_count": 0,
+    "license": null,
+    "allow_forking": true,
+    "is_template": false,
+    "web_commit_signoff_required": false,
+    "has_pull_requests": true,
+    "pull_request_creation_policy": "all",
+    "topics": [
+
+    ],
+    "visibility": "private",
+    "forks": 0,
+    "open_issues": 0,
+    "watchers": 0,
+    "default_branch": "main"
+  },
+  "sender": {
+    "login": "github-actions[bot]",
+    "id": 41898282,
+    "node_id": "MDM6Qm90NDE4OTgyODI=",
+    "avatar_url": "https://avatars.githubusercontent.com/in/15368?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/github-actions%5Bbot%5D",
+    "html_url": "https://github.com/apps/github-actions",
+    "followers_url": "https://api.github.com/users/github-actions%5Bbot%5D/followers",
+    "following_url": "https://api.github.com/users/github-actions%5Bbot%5D/following{/other_user}",
+    "gists_url": "https://api.github.com/users/github-actions%5Bbot%5D/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/github-actions%5Bbot%5D/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/github-actions%5Bbot%5D/subscriptions",
+    "organizations_url": "https://api.github.com/users/github-actions%5Bbot%5D/orgs",
+    "repos_url": "https://api.github.com/users/github-actions%5Bbot%5D/repos",
+    "events_url": "https://api.github.com/users/github-actions%5Bbot%5D/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/github-actions%5Bbot%5D/received_events",
+    "type": "Bot",
+    "user_view_type": "public",
+    "site_admin": false
+  }
+}

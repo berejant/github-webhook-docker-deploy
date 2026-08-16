@@ -1,6 +1,10 @@
 package imageref
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
 
 func TestNormalizeRepository(t *testing.T) {
 	tests := []struct {
@@ -24,12 +28,12 @@ func TestNormalizeRepository(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := NormalizeRepository(tt.image)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("NormalizeRepository(%q) error = %v, wantErr %v", tt.image, err, tt.wantErr)
+			if tt.wantErr {
+				require.Error(t, err, "NormalizeRepository(%q)", tt.image)
+			} else {
+				require.NoError(t, err, "NormalizeRepository(%q)", tt.image)
 			}
-			if got != tt.want {
-				t.Fatalf("NormalizeRepository(%q) = %q, want %q", tt.image, got, tt.want)
-			}
+			require.Equal(t, tt.want, got, "NormalizeRepository(%q)", tt.image)
 		})
 	}
 }

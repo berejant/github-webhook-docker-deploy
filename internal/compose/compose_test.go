@@ -1,10 +1,11 @@
 package compose
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestDetectVersionVariable(t *testing.T) {
@@ -30,12 +31,8 @@ func TestDetectVersionVariable(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := DetectVersionVariable(tt.expr)
-			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("DetectVersionVariable(%q) error = %v, want %v", tt.expr, err, tt.wantErr)
-			}
-			if got != tt.want {
-				t.Fatalf("DetectVersionVariable(%q) = %q, want %q", tt.expr, got, tt.want)
-			}
+			require.ErrorIs(t, err, tt.wantErr, "DetectVersionVariable(%q)", tt.expr)
+			require.Equal(t, tt.want, got, "DetectVersionVariable(%q)", tt.expr)
 		})
 	}
 }
@@ -50,29 +47,19 @@ services:
   db:
     image: postgres:16
 `
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 
 	file, err := LoadComposeFile(path)
-	if err != nil {
-		t.Fatalf("LoadComposeFile: %v", err)
-	}
-	if got := file.Services["app"].Image; got != "ghcr.io/example-org/my-service:${MY_SERVICE_VERSION}" {
-		t.Fatalf("app image = %q", got)
-	}
-	if _, ok := file.Services["db"]; !ok {
-		t.Fatal("db service missing")
-	}
+	require.NoError(t, err)
+	require.Equal(t, "ghcr.io/example-org/my-service:${MY_SERVICE_VERSION}", file.Services["app"].Image)
+	require.Contains(t, file.Services, "db")
 }
 
 func TestLoadComposeFileInvalidYAML(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "compose.yaml")
-	if err := os.WriteFile(path, []byte("services: [not: valid"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadComposeFile(path); err == nil {
-		t.Fatal("expected parse error")
-	}
+	require.NoError(t, os.WriteFile(path, []byte("services: [not: valid"), 0o644))
+
+	_, err := LoadComposeFile(path)
+	require.Error(t, err)
 }

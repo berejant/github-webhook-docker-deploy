@@ -3,6 +3,9 @@ package config
 import (
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func validEnv() map[string]string {
@@ -15,30 +18,14 @@ func validEnv() map[string]string {
 
 func TestLoadDefaults(t *testing.T) {
 	cfg, err := parse(validEnv())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.HTTPAddr != ":8080" {
-		t.Fatalf("HTTPAddr = %q", cfg.HTTPAddr)
-	}
-	if cfg.DeployTimeout != 10*time.Minute {
-		t.Fatalf("DeployTimeout = %v", cfg.DeployTimeout)
-	}
-	if len(cfg.AllowedRegistries) != 1 || cfg.AllowedRegistries[0] != "ghcr.io" {
-		t.Fatalf("AllowedRegistries = %v", cfg.AllowedRegistries)
-	}
-	if cfg.AllowedOwners[0] != "example-org" {
-		t.Fatalf("owners not lowercased: %v", cfg.AllowedOwners)
-	}
-	if cfg.AllowLatestTag {
-		t.Fatal("AllowLatestTag must default to false")
-	}
-	if cfg.MaxBodyBytes != 1<<20 {
-		t.Fatalf("MaxBodyBytes = %d", cfg.MaxBodyBytes)
-	}
-	if cfg.QueueSize != 64 {
-		t.Fatalf("QueueSize = %d", cfg.QueueSize)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, ":8080", cfg.HTTPAddr)
+	assert.Equal(t, 10*time.Minute, cfg.DeployTimeout)
+	assert.Equal(t, []string{"ghcr.io"}, cfg.AllowedRegistries)
+	assert.Equal(t, "example-org", cfg.AllowedOwners[0], "owners must be lowercased")
+	assert.False(t, cfg.AllowLatestTag, "AllowLatestTag must default to false")
+	assert.Equal(t, int64(1<<20), cfg.MaxBodyBytes)
+	assert.Equal(t, 64, cfg.QueueSize)
 }
 
 func TestLoadMultipleSecretsAndMappings(t *testing.T) {
@@ -47,21 +34,13 @@ func TestLoadMultipleSecretsAndMappings(t *testing.T) {
 	m["PATH_MAPPINGS"] = "/opt=/projects,/mnt/data=/data"
 	m["DEPLOY_TIMEOUT"] = "5m"
 	cfg, err := parse(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.Secrets) != 2 || cfg.Secrets[0] != "old-secret" || cfg.Secrets[1] != "new-secret" {
-		t.Fatalf("Secrets = %v", cfg.Secrets)
-	}
-	if len(cfg.PathMappings) != 2 ||
-		cfg.PathMappings[0].HostPrefix != "/opt" ||
-		cfg.PathMappings[0].ControllerPrefix != "/projects" ||
-		cfg.PathMappings[1].HostPrefix != "/mnt/data" {
-		t.Fatalf("PathMappings = %+v", cfg.PathMappings)
-	}
-	if cfg.DeployTimeout != 5*time.Minute {
-		t.Fatalf("DeployTimeout = %v", cfg.DeployTimeout)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, []string{"old-secret", "new-secret"}, cfg.Secrets)
+	require.Len(t, cfg.PathMappings, 2)
+	assert.Equal(t, "/opt", cfg.PathMappings[0].HostPrefix)
+	assert.Equal(t, "/projects", cfg.PathMappings[0].ControllerPrefix)
+	assert.Equal(t, "/mnt/data", cfg.PathMappings[1].HostPrefix)
+	assert.Equal(t, 5*time.Minute, cfg.DeployTimeout)
 }
 
 func TestLoadRejectsInvalid(t *testing.T) {
@@ -86,9 +65,8 @@ func TestLoadRejectsInvalid(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := validEnv()
 			tc.mutate(m)
-			if _, err := parse(m); err == nil {
-				t.Fatal("expected error")
-			}
+			_, err := parse(m)
+			require.Error(t, err)
 		})
 	}
 }
