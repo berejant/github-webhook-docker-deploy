@@ -45,8 +45,10 @@ func TestParsePackageEventRegistryPackageShape(t *testing.T) {
 			"name": "my-service",
 			"namespace": "example-org",
 			"ecosystem": "CONTAINER",
-			"registry": {"url": "https://ghcr.io"},
-			"package_version": {"container_metadata": {"tag": {"name": "abc1234"}}}
+			"package_version": {
+				"package_url": "ghcr.io/example-org/my-service:abc1234",
+				"container_metadata": {"tag": {"name": "abc1234"}}
+			}
 		}
 	}`)
 	pub, reject := ParsePackageEvent(body, []string{"example-org"}, []string{"ghcr.io"}, false)

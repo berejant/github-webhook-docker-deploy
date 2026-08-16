@@ -143,8 +143,10 @@ func TestRegistryPackageEventQueued(t *testing.T) {
 			"name": "my-service",
 			"namespace": "example-org",
 			"ecosystem": "CONTAINER",
-			"registry": {"url": "https://ghcr.io"},
-			"package_version": {"container_metadata": {"tag": {"name": "1.2.3"}}}
+			"package_version": {
+				"package_url": "ghcr.io/example-org/my-service:1.2.3",
+				"container_metadata": {"tag": {"name": "1.2.3"}}
+			}
 		}
 	}`)
 	rec := doRequest(t, h, "registry_package", "d-1", body, "secret-1")
