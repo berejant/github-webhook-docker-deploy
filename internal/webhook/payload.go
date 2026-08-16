@@ -3,7 +3,6 @@ package webhook
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"regexp"
 	"strings"
 )
@@ -17,19 +16,15 @@ type packageEvent struct {
 }
 
 type packageInfo struct {
-	Name           string        `json:"name"`
-	Namespace      string        `json:"namespace"`
-	Ecosystem      string        `json:"ecosystem"`
-	PackageType    string        `json:"package_type"`
-	Registry       *registryInfo `json:"registry"`
-	PackageVersion *packageVer   `json:"package_version"`
-}
-
-type registryInfo struct {
-	URL string `json:"url"`
+	Name           string      `json:"name"`
+	Namespace      string      `json:"namespace"`
+	Ecosystem      string      `json:"ecosystem"`
+	PackageType    string      `json:"package_type"`
+	PackageVersion *packageVer `json:"package_version"`
 }
 
 type packageVer struct {
+	PackageURL        string             `json:"package_url"`
 	ContainerMetadata *containerMetadata `json:"container_metadata"`
 }
 
@@ -119,11 +114,17 @@ func ParsePackageEvent(
 		}
 	}
 
-	registry := registryHost(pkg.Registry)
+	// The registry.url host in registry_package payloads is an internal
+	// name (e.g. CONTAINER.pkg.github.com), not the pullable registry;
+	// package_version.package_url carries the real one (e.g. ghcr.io).
+	registry := ""
+	if pkg.PackageVersion != nil {
+		registry = packageURLHost(pkg.PackageVersion.PackageURL)
+	}
 	if registry == "" {
 		return PackagePublication{}, &RejectError{
 			Reason: "ignored",
-			Detail: "payload contains no registry",
+			Detail: "payload contains no package_url registry",
 		}
 	}
 	if !containsFold(allowedRegistries, registry) {
@@ -177,19 +178,15 @@ func ParsePackageEvent(
 	}, nil
 }
 
-func registryHost(r *registryInfo) string {
-	if r == nil || strings.TrimSpace(r.URL) == "" {
+// packageURLHost extracts the registry host from a package_url image
+// reference such as "ghcr.io/owner/name:1.2.3".
+func packageURLHost(raw string) string {
+	raw = strings.TrimPrefix(strings.TrimSpace(raw), "https://")
+	host, _, found := strings.Cut(raw, "/")
+	if !found || !strings.ContainsAny(host, ".:") {
 		return ""
 	}
-	raw := strings.TrimSpace(r.URL)
-	if !strings.Contains(raw, "://") {
-		return strings.TrimSuffix(raw, "/")
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return ""
-	}
-	return u.Host
+	return host
 }
 
 func containsFold(list []string, value string) bool {

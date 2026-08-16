@@ -24,7 +24,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.DeployTimeout != 10*time.Minute {
 		t.Fatalf("DeployTimeout = %v", cfg.DeployTimeout)
 	}
-	if len(cfg.AllowedRegistries) != 2 || cfg.AllowedRegistries[0] != "ghcr.io" || cfg.AllowedRegistries[1] != "CONTAINER.pkg.github.com" {
+	if len(cfg.AllowedRegistries) != 1 || cfg.AllowedRegistries[0] != "ghcr.io" {
 		t.Fatalf("AllowedRegistries = %v", cfg.AllowedRegistries)
 	}
 	if cfg.AllowedOwners[0] != "example-org" {

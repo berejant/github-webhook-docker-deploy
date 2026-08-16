@@ -2,20 +2,25 @@ package webhook
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
-func packageBody(action, owner, name, registryURL, tag string) []byte {
+func packageBody(action, owner, name, registry, tag string) []byte {
 	return fmt.Appendf(nil, `{
 		"action": %q,
 		"package": {
 			"name": %q,
 			"namespace": %q,
 			"package_type": "CONTAINER",
-			"registry": {"url": %q},
-			"package_version": {"container_metadata": {"tag": {"name": %q}}}
+			"package_version": {
+				"package_url": %q,
+				"container_metadata": {"tag": {"name": %q}}
+			}
 		}
-	}`, action, name, owner, registryURL, tag)
+	}`, action, name, owner,
+		fmt.Sprintf("%s/%s/%s:%s", registry, strings.ToLower(owner), strings.ToLower(name), tag), tag)
 }
 
 func TestParsePackageEventAccepted(t *testing.T) {
@@ -49,6 +54,54 @@ func TestParsePackageEventRegistryPackageShape(t *testing.T) {
 	}
 	if pub.Repository != "ghcr.io/example-org/my-service" {
 		t.Fatalf("repository = %q", pub.Repository)
+	}
+}
+
+func TestParsePackageEventPrefersPackageURLRegistry(t *testing.T) {
+	// Real registry_package payloads carry an internal host in
+	// registry.url; package_url has the pullable registry.
+	body := []byte(`{
+		"action": "published",
+		"registry_package": {
+			"name": "supermarket-bot",
+			"namespace": "berejant",
+			"ecosystem": "CONTAINER",
+			"registry": {"url": "https://CONTAINER.pkg.github.com/berejant"},
+			"package_version": {
+				"package_url": "ghcr.io/berejant/supermarket-bot:1.0.12",
+				"container_metadata": {"tag": {"name": "1.0.12"}}
+			}
+		}
+	}`)
+	pub, reject := ParsePackageEvent(body, []string{"berejant"}, []string{"ghcr.io"}, false)
+	if reject != nil {
+		t.Fatalf("unexpected reject: %v", reject)
+	}
+	if pub.Repository != "ghcr.io/berejant/supermarket-bot" {
+		t.Fatalf("repository = %q, want %q", pub.Repository, "ghcr.io/berejant/supermarket-bot")
+	}
+	if pub.Registry != "ghcr.io" {
+		t.Fatalf("registry = %q, want %q", pub.Registry, "ghcr.io")
+	}
+	if pub.Version != "1.0.12" {
+		t.Fatalf("version = %q", pub.Version)
+	}
+}
+
+func TestParsePackageEventExamplePayload(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "..", "examples", "package-webhook.json"))
+	if err != nil {
+		t.Fatalf("read example payload: %v", err)
+	}
+	pub, reject := ParsePackageEvent(body, []string{"berejant"}, []string{"ghcr.io"}, false)
+	if reject != nil {
+		t.Fatalf("unexpected reject: %v", reject)
+	}
+	if pub.Repository != "ghcr.io/berejant/supermarket-bot" {
+		t.Fatalf("repository = %q, want %q", pub.Repository, "ghcr.io/berejant/supermarket-bot")
+	}
+	if pub.Version != "1.0.12" {
+		t.Fatalf("version = %q", pub.Version)
 	}
 }
 

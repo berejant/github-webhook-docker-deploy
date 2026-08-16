@@ -25,7 +25,7 @@ type Config struct {
 	HTTPAddr           string        `env:"HTTP_ADDR" envDefault:":8080"`
 	Secrets            []string      `env:"GITHUB_WEBHOOK_SECRETS,required"`
 	AllowedOwners      []string      `env:"ALLOWED_GITHUB_OWNERS,required"`
-	AllowedRegistries  []string      `env:"ALLOWED_REGISTRIES" envDefault:"ghcr.io,CONTAINER.pkg.github.com"`
+	AllowedRegistries  []string      `env:"ALLOWED_REGISTRIES" envDefault:"ghcr.io"`
 	AllowedProjectRoot string        `env:"ALLOWED_PROJECT_ROOT,required"`
 	PathMappings       []PathMapping `env:"PATH_MAPPINGS"`
 	DeployTimeout      time.Duration `env:"DEPLOY_TIMEOUT" envDefault:"10m"`
