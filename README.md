@@ -76,6 +76,49 @@ accepting webhooks it could never deploy.
 Health endpoints: `GET /healthz`, `GET /readyz` (checks Docker socket and
 project root), `GET /version`.
 
+### Private registries
+
+`docker compose pull` resolves credentials in the CLI, not the daemon: the
+CLI reads `$DOCKER_CONFIG/config.json` (default `$HOME/.docker/config.json`)
+and passes the auth to the Engine. The controller shells out to `docker`
+inside its own container, so a `docker login` on the host does nothing for
+it — the credentials have to be visible in the controller. Public packages
+need none of this.
+
+Rather than mounting the host's `~/.docker`, create a config directory used
+only by the controller. On the host:
+
+```bash
+mkdir -p /volume1/docker/ghwd/docker-config
+DOCKER_CONFIG=/volume1/docker/ghwd/docker-config \
+  docker login ghcr.io -u <github-user> --password-stdin <<< '<token>'
+chmod 600 /volume1/docker/ghwd/docker-config/config.json
+```
+
+Use a token scoped to `read:packages` only, then mount the directory into
+the controller and point `DOCKER_CONFIG` at it:
+
+```yaml
+    environment:
+      DOCKER_CONFIG: /docker-config
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /volume1/docker/ghwd/docker-config:/docker-config:ro
+```
+
+A dedicated directory avoids three failure modes of reusing the host
+config: a `credsStore`/`credHelpers` entry naming a helper binary that does
+not exist in the controller image (auth then fails), a `currentContext` key
+that sends the CLI somewhere other than the mounted socket, and the stale
+inode a single-file bind mount keeps serving after the next host-side
+`docker login` rewrites the file. Mount the directory read-only — `pull`
+and `up` never write to it.
+
+Every managed project is pulled through this one config, so it must hold
+credentials for each private registry the controller deploys from; add
+further registries with another `docker login` against the same
+`DOCKER_CONFIG` and list them in `ALLOWED_REGISTRIES`.
+
 ## Development
 
 ```bash

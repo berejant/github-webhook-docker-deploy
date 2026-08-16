@@ -7,15 +7,23 @@ services:
   github-webhook-docker-deploy:
     image: ghcr.io/example-org/github-webhook-docker-deploy:1.0.0
     restart: unless-stopped
+    group_add:
+      - docker # if exists on the host, for /var/run/docker.sock.
+      - "0" # Otherwise root group, for /var/run/docker.sock
     environment:
       HTTP_ADDR: ":8080"
       GITHUB_WEBHOOK_SECRETS: ${GITHUB_WEBHOOK_SECRETS:?GITHUB_WEBHOOK_SECRETS is required}
       ALLOWED_GITHUB_OWNERS: example-org
       ALLOWED_PROJECT_ROOT: /opt
       DEPLOY_TIMEOUT: 10m
+      # Only for private packages: point the docker CLI at a config
+      # directory created for this controller alone, never the host's
+      # ~/.docker. See "Private registries" in the README.
+      # DOCKER_CONFIG: /docker-config
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /opt/my-service:/opt/my-service
-      - /opt/another-service:/opt/another-service
+      - ./docker-config:/docker-config:ro
+      - /opt/my-service:/opt/my-service:ro
+      - /opt/another-service:/opt/another-service:ro
     ports:
       - "127.0.0.1:8080:8080"
