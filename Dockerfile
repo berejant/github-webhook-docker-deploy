@@ -11,7 +11,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
 
 # The docker:cli image ships the docker CLI with the compose plugin, which
 # the controller invokes for pull/up against the mounted Docker socket.
-FROM docker:28-cli
+FROM docker:29-cli
 COPY --from=build /out/github-webhook-docker-deploy /usr/local/bin/github-webhook-docker-deploy
 EXPOSE 8080
 ENTRYPOINT ["github-webhook-docker-deploy"]
