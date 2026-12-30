@@ -5,7 +5,7 @@ go 1.26.4
 require (
 	github.com/caarlos0/env/v10 v10.0.0
 	github.com/joho/godotenv v1.5.1
-	github.com/moby/moby/api v1.55.0
+	github.com/moby/moby/api v1.57.1
 	github.com/moby/moby/client v0.5.1
 	github.com/stretchr/testify v1.11.1
 	gopkg.in/yaml.v3 v3.0.1
