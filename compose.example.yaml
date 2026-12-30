@@ -5,7 +5,7 @@
 # are mapped differently, configure PATH_MAPPINGS instead of guessing.
 services:
   github-webhook-docker-deploy:
-    image: ghcr.io/example-org/github-webhook-docker-deploy:1.0.0
+    image: ghcr.io/berejant/github-webhook-docker-deploy:latest
     restart: unless-stopped
     group_add:
       - docker # if exists on the host, for /var/run/docker.sock.
